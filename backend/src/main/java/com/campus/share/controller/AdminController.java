@@ -8,6 +8,7 @@ import com.campus.share.dto.AdminUserResponse;
 import com.campus.share.dto.AdminUserVerificationRequest;
 import com.campus.share.dto.ItemCategoryResponse;
 import com.campus.share.dto.ItemCategoryUpsertRequest;
+import java.util.Map;
 import com.campus.share.dto.ItemCreateRequest;
 import com.campus.share.dto.ItemMessageResponse;
 import com.campus.share.dto.ItemResponse;
@@ -127,6 +128,12 @@ public class AdminController {
     @PutMapping("/reviews/items/{itemId}/approve")
     public ItemResponse approveItem(@PathVariable Long itemId) {
         return adminService.approveItem(itemId);
+    }
+
+    @PutMapping("/reviews/items/bulk-approve")
+    public Map<String, Object> bulkApproveItems() {
+        int count = adminService.bulkApprovePendingItems();
+        return Map.of("approvedCount", count);
     }
 
     @PutMapping("/reviews/items/{itemId}/reject")

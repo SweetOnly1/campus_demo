@@ -158,6 +158,11 @@
         DELETE FROM items WHERE item_id = #{itemId}
     </delete>
 
+    <update id="bulkApprovePendingItems">
+        UPDATE items SET approval_status = 'APPROVED'
+        WHERE approval_status = 'PENDING_APPROVAL'
+    </update>
+
     <select id="findDistinctCategories" resultType="string">
         SELECT DISTINCT category FROM items WHERE category IS NOT NULL ORDER BY category
     </select>

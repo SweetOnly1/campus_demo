@@ -213,6 +213,10 @@ public class AdminService {
     }
 
     @Transactional
+    public int bulkApprovePendingItems() {
+        return itemMapper.bulkApprovePendingItems();
+    }
+
     public ItemResponse approveItem(Long itemId) {
         Item item = itemMapper.findById(itemId);
         if (item == null) {

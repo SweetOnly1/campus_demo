@@ -197,6 +197,7 @@
                 class="status-select"
               />
               <v-btn color="primary" :loading="itemsLoading" @click="fetchItems(0)">查询</v-btn>
+              <v-btn color="success" prepend-icon="mdi-check-all" @click="bulkApproveItems">一键全部通过</v-btn>
               <v-btn color="secondary" prepend-icon="mdi-plus" @click="openItemCreateDialog">新增物品</v-btn>
             </div>
           </div>
@@ -1265,6 +1266,19 @@ async function reviewItem(itemId, action) {
     await fetchItems(itemPage.value.page);
   } catch (error) {
     toast(error?.response?.data?.message || "审核操作失败", "error");
+  }
+}
+
+async function bulkApproveItems() {
+  if (!window.confirm("确认将所有待审核物品全部通过审核吗？")) {
+    return;
+  }
+  try {
+    const { data } = await client.put("/admin/reviews/items/bulk-approve", null, authConfig());
+    toast(`已批量通过 ${data.approvedCount} 件物品`);
+    await fetchItems(itemPage.value.page);
+  } catch (error) {
+    toast(error?.response?.data?.message || "批量审核失败", "error");
   }
 }
 

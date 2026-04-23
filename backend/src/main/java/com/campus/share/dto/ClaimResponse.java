@@ -19,4 +19,5 @@ public class ClaimResponse {
     private String requestNote;
     private ClaimStatus claimStatus;
     private LocalDateTime createdAt;
+    private String imageUrl;
 }

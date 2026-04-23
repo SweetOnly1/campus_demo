@@ -57,6 +57,8 @@ public interface ItemMapper {
 
     int bulkRenameCategory(@Param("oldCategory") String oldCategory, @Param("newCategory") String newCategory);
 
+    int bulkApprovePendingItems();
+
     List<Item> findAllById(@Param("itemIds") List<Long> itemIds);
 
     List<String> findDistinctCategories();

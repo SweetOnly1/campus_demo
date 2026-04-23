@@ -193,7 +193,7 @@
               <v-col v-for="item in availableItems" :key="item.itemId" cols="12" sm="6" lg="4">
                 <ItemCard
                   :item="item"
-                  :can-claim="item.donorId !== user.userId"
+                  :can-claim="item.donorId !== user?.userId"
                   @claim="openApplyDialog"
                   @view="goToDetail"
                 />
@@ -244,7 +244,15 @@
                 </thead>
                 <tbody>
                   <tr v-for="app in myApplications" :key="app.claimId">
-                    <td>{{ app.itemName }}</td>
+                    <td class="d-flex align-center ga-2">
+                      <v-avatar v-if="app.imageUrl" size="36" rounded="sm" class="flex-shrink-0">
+                        <v-img :src="resolvedImage(app.imageUrl)" cover />
+                      </v-avatar>
+                      <v-avatar v-else size="36" rounded="sm" color="grey-lighten-3" class="flex-shrink-0">
+                        <v-icon icon="mdi-image-off-outline" size="18" color="grey" />
+                      </v-avatar>
+                      {{ app.itemName }}
+                    </td>
                     <td>{{ app.donorName }}</td>
                     <td>{{ app.requestNote || "-" }}</td>
                     <td>{{ formatClaimStatus(app.claimStatus) }}</td>
@@ -602,6 +610,12 @@ function onItemNameSearch(val) {
   itemNameTimer = setTimeout(() => {
     loadItemNames(val || "");
   }, 300);
+}
+
+function resolvedImage(url) {
+  if (!url) return "https://placehold.co/120x120/E8EEF7/4B5A73?text=%E6%9A%82%E6%97%A0%E5%9B%BE%E7%89%87";
+  if (url.startsWith("http")) return url;
+  return `http://localhost:8080${url}`;
 }
 
 function formatClaimStatus(status) {

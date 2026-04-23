@@ -201,6 +201,7 @@ public class ClaimService {
                 .requestNote(claim.getRequestNote())
                 .claimStatus(claim.getClaimStatus())
                 .createdAt(claim.getCreatedAt())
+                .imageUrl(claim.getItem() != null ? claim.getItem().getImageUrl() : null)
                 .build();
     }
 }
