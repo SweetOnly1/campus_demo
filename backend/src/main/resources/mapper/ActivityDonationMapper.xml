@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ActivityDonationMapper">
+
+    <resultMap id="activityDonationResultMap" type="ActivityDonation">
+        <id property="donationId" column="donation_id"/>
+        <result property="activityId" column="activity_id"/>
+        <result property="studentUserId" column="student_user_id"/>
+        <result property="donationItemName" column="donation_item_name"/>
+        <result property="donationDescription" column="donation_description"/>
+        <result property="contactInfo" column="contact_info"/>
+        <result property="donationStatus" column="donation_status"/>
+        <result property="submittedAt" column="submitted_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <association property="activity" javaType="Activity">
+            <id property="activityId" column="act_activity_id"/>
+            <result property="title" column="act_title"/>
+            <association property="teacher" javaType="User">
+                <id property="userId" column="act_teacher_id"/>
+                <result property="fullName" column="act_teacher_name"/>
+            </association>
+        </association>
+        <association property="student" javaType="User">
+            <id property="userId" column="student_user_id"/>
+            <result property="fullName" column="student_full_name"/>
+            <result property="userRole" column="student_user_role"/>
+        </association>
+    </resultMap>
+
+    <select id="findByActivityActivityIdOrderBySubmittedAtDesc" resultMap="activityDonationResultMap">
+        SELECT ad.*, a.activity_id AS act_activity_id, a.title AS act_title, a.teacher_id AS act_teacher_id,
+               t.full_name AS act_teacher_name,
+               u.full_name AS student_full_name, u.user_role AS student_user_role
+        FROM activity_donations ad
+        LEFT JOIN activities a ON ad.activity_id = a.activity_id
+        LEFT JOIN users t ON a.teacher_id = t.user_id
+        LEFT JOIN users u ON ad.student_user_id = u.user_id
+        WHERE ad.activity_id = #{activityId}
+        ORDER BY ad.submitted_at DESC
+    </select>
+
+    <select id="findByActivityActivityIdAndStudentUserIdOrderBySubmittedAtDesc" resultMap="activityDonationResultMap">
+        SELECT ad.*, a.activity_id AS act_activity_id, a.title AS act_title, a.teacher_id AS act_teacher_id,
+               t.full_name AS act_teacher_name,
+               u.full_name AS student_full_name, u.user_role AS student_user_role
+        FROM activity_donations ad
+        LEFT JOIN activities a ON ad.activity_id = a.activity_id
+        LEFT JOIN users t ON a.teacher_id = t.user_id
+        LEFT JOIN users u ON ad.student_user_id = u.user_id
+        WHERE ad.activity_id = #{activityId} AND ad.student_user_id = #{studentUserId}
+        ORDER BY ad.submitted_at DESC
+    </select>
+
+    <select id="findByDonationIdAndActivityActivityId" resultMap="activityDonationResultMap">
+        SELECT ad.*, a.activity_id AS act_activity_id, a.title AS act_title, a.teacher_id AS act_teacher_id,
+               t.full_name AS act_teacher_name,
+               u.full_name AS student_full_name, u.user_role AS student_user_role
+        FROM activity_donations ad
+        LEFT JOIN activities a ON ad.activity_id = a.activity_id
+        LEFT JOIN users t ON a.teacher_id = t.user_id
+        LEFT JOIN users u ON ad.student_user_id = u.user_id
+        WHERE ad.donation_id = #{donationId} AND ad.activity_id = #{activityId}
+    </select>
+
+    <select id="countByActivityActivityId" resultType="long">
+        SELECT COUNT(*) FROM activity_donations WHERE activity_id = #{activityId}
+    </select>
+
+    <delete id="deleteByStudentUserId">
+        DELETE FROM activity_donations WHERE student_user_id = #{studentUserId}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="donationId" keyColumn="donation_id">
+        INSERT INTO activity_donations (activity_id, student_user_id, donation_item_name, donation_description, contact_info, donation_status)
+        VALUES (#{activityId}, #{studentUserId}, #{donationItemName}, #{donationDescription}, #{contactInfo}, #{donationStatus})
+    </insert>
+
+    <update id="update">
+        UPDATE activity_donations SET
+            donation_status = #{donationStatus}
+        WHERE donation_id = #{donationId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM activity_donations WHERE donation_id = #{donationId}
+    </delete>
+
+</mapper>

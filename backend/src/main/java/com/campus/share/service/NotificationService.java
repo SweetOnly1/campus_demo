@@ -4,8 +4,8 @@ import com.campus.share.dto.NotificationResponse;
 import com.campus.share.entity.Notification;
 import com.campus.share.entity.User;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.NotificationRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.NotificationMapper;
+import com.campus.share.mapper.UserMapper;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,39 +15,45 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationService {
 
-    private final NotificationRepository notificationRepository;
-    private final UserRepository userRepository;
+    private final NotificationMapper notificationMapper;
+    private final UserMapper userMapper;
 
     @Transactional
     public void createNotification(Long recipientUserId, String title, String content, Long itemId, Long claimId) {
-        User recipient = userRepository.findById(recipientUserId)
-                .orElseThrow(() -> new ApiException("Recipient not found"));
+        User recipient = userMapper.findById(recipientUserId);
+        if (recipient == null) {
+            throw new ApiException("Recipient not found");
+        }
 
         Notification notification = new Notification();
+        notification.setRecipientUserId(recipientUserId);
         notification.setRecipient(recipient);
         notification.setTitle(title);
         notification.setContent(content);
         notification.setRead(false);
         notification.setRelatedItemId(itemId);
         notification.setRelatedClaimId(claimId);
-        notificationRepository.save(notification);
+        notificationMapper.insert(notification);
     }
 
     @Transactional(readOnly = true)
     public List<NotificationResponse> listMyNotifications(Long currentUserId) {
-        return notificationRepository.findByRecipientUserIdOrderByCreatedAtDesc(currentUserId)
+        return notificationMapper.findByRecipientUserIdOrderByCreatedAtDesc(currentUserId)
                 .stream().map(this::toResponse).toList();
     }
 
     @Transactional
     public NotificationResponse markRead(Long notificationId, Long currentUserId) {
-        Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new ApiException("Notification not found"));
+        Notification notification = notificationMapper.findById(notificationId);
+        if (notification == null) {
+            throw new ApiException("Notification not found");
+        }
         if (!notification.getRecipient().getUserId().equals(currentUserId)) {
             throw new ApiException("No permission to modify this notification");
         }
         notification.setRead(true);
-        return toResponse(notificationRepository.save(notification));
+        notificationMapper.update(notification);
+        return toResponse(notification);
     }
 
     private NotificationResponse toResponse(Notification notification) {

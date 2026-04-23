@@ -9,24 +9,21 @@ import com.campus.share.entity.ItemApprovalStatus;
 import com.campus.share.entity.ItemStatus;
 import com.campus.share.entity.User;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.ActivityRepository;
-import com.campus.share.repository.ChatMessageRepository;
-import com.campus.share.repository.ClaimRepository;
-import com.campus.share.repository.ItemCategoryRepository;
-import com.campus.share.repository.ItemMessageRepository;
-import com.campus.share.repository.ItemRepository;
-import com.campus.share.repository.NotificationRepository;
-import com.campus.share.repository.ReportRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.ActivityMapper;
+import com.campus.share.mapper.ChatMessageMapper;
+import com.campus.share.mapper.ClaimMapper;
+import com.campus.share.mapper.ItemCategoryMapper;
+import com.campus.share.mapper.ItemMapper;
+import com.campus.share.mapper.ItemMessageMapper;
+import com.campus.share.mapper.NotificationMapper;
+import com.campus.share.mapper.ReportMapper;
+import com.campus.share.mapper.UserMapper;
 import com.campus.share.service.storage.FileStorageService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,15 +32,15 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class ItemService {
 
-    private final ItemRepository itemRepository;
-    private final ItemCategoryRepository itemCategoryRepository;
-    private final UserRepository userRepository;
-    private final ClaimRepository claimRepository;
-    private final ActivityRepository activityRepository;
-    private final ItemMessageRepository itemMessageRepository;
-    private final ChatMessageRepository chatMessageRepository;
-    private final ReportRepository reportRepository;
-    private final NotificationRepository notificationRepository;
+    private final ItemMapper itemMapper;
+    private final ItemCategoryMapper itemCategoryMapper;
+    private final UserMapper userMapper;
+    private final ClaimMapper claimMapper;
+    private final ActivityMapper activityMapper;
+    private final ItemMessageMapper itemMessageMapper;
+    private final ChatMessageMapper chatMessageMapper;
+    private final ReportMapper reportMapper;
+    private final NotificationMapper notificationMapper;
     private final FileStorageService fileStorageService;
 
     @Value("${app.item.approval-required:true}")
@@ -51,12 +48,15 @@ public class ItemService {
 
     @Transactional
     public ItemResponse create(Long donorId, ItemCreateRequest request, MultipartFile imageFile) {
-        User donor = userRepository.findById(donorId)
-                .orElseThrow(() -> new ApiException("Donor not found"));
+        User donor = userMapper.findById(donorId);
+        if (donor == null) {
+            throw new ApiException("Donor not found");
+        }
         String category = request.getCategory().trim();
         ensureCategoryExists(category);
 
         Item item = new Item();
+        item.setDonorId(donorId);
         item.setDonor(donor);
         item.setItemName(request.getItemName().trim());
         item.setCategory(category);
@@ -66,7 +66,9 @@ public class ItemService {
         item.setItemStatus(ItemStatus.AVAILABLE);
         item.setApprovalStatus(approvalRequired ? ItemApprovalStatus.PENDING_APPROVAL : ItemApprovalStatus.APPROVED);
 
-        return toResponse(itemRepository.save(item));
+        itemMapper.insert(item);
+        item.setDonor(donor);
+        return toResponse(item);
     }
 
     @Transactional(readOnly = true)
@@ -84,36 +86,39 @@ public class ItemService {
         LocalDateTime createdAfter = startDate == null ? null : startDate.atStartOfDay();
         LocalDateTime createdBefore = endDate == null ? null : endDate.plusDays(1).atStartOfDay().minusNanos(1);
 
-        Sort.Direction direction = "asc".equalsIgnoreCase(sortDirection) ? Sort.Direction.ASC : Sort.Direction.DESC;
         String safeSortBy = resolveSortField(sortBy);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
 
-        Page<Item> itemPage = itemRepository.findAvailableByFilters(
-                ItemStatus.AVAILABLE,
-                ItemApprovalStatus.APPROVED,
-                safeKeyword,
-                safeCategory,
-                createdAfter,
-                createdBefore,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(direction, safeSortBy))
-        );
+        long totalElements = itemMapper.findAvailableByFiltersCount(
+                ItemStatus.AVAILABLE, ItemApprovalStatus.APPROVED,
+                safeKeyword, safeCategory, createdAfter, createdBefore);
 
-        List<ItemResponse> content = itemPage.getContent().stream().map(this::toResponse).toList();
-        return new PageResponse<>(content, itemPage.getNumber(), itemPage.getSize(),
-                itemPage.getTotalElements(), itemPage.getTotalPages());
+        List<Item> items = itemMapper.findAvailableByFilters(
+                ItemStatus.AVAILABLE, ItemApprovalStatus.APPROVED,
+                safeKeyword, safeCategory, createdAfter, createdBefore,
+                safeSortBy, sortDirection, offset, safeSize);
+
+        List<ItemResponse> content = items.stream().map(this::toResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional(readOnly = true)
     public List<ItemResponse> listMine(Long donorId) {
-        if (!userRepository.existsById(donorId)) {
+        if (!userMapper.existsById(donorId)) {
             throw new ApiException("User not found");
         }
-        return itemRepository.findByDonorUserIdOrderByCreatedAtDesc(donorId)
+        return itemMapper.findByDonorUserIdOrderByCreatedAtDesc(donorId)
                 .stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public ItemResponse getPublicById(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("Item not found"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("Item not found");
+        }
         if (item.getApprovalStatus() != ItemApprovalStatus.APPROVED) {
             throw new ApiException("Item is not approved");
         }
@@ -122,13 +127,19 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Item findById(Long itemId) {
-        return itemRepository.findById(itemId).orElseThrow(() -> new ApiException("Item not found"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("Item not found");
+        }
+        return item;
     }
 
     @Transactional
     public ItemResponse updateMine(Long itemId, Long donorId, ItemCreateRequest request, MultipartFile imageFile) {
-        Item item = itemRepository.findByItemIdAndDonorUserId(itemId, donorId)
-                .orElseThrow(() -> new ApiException("Item not found or not owned by current user"));
+        Item item = itemMapper.findByItemIdAndDonorUserId(itemId, donorId);
+        if (item == null) {
+            throw new ApiException("Item not found or not owned by current user");
+        }
         String category = request.getCategory().trim();
         ensureCategoryExists(category);
         item.setItemName(request.getItemName().trim());
@@ -146,34 +157,39 @@ public class ItemService {
             item.setApprovalStatus(ItemApprovalStatus.PENDING_APPROVAL);
         }
 
-        return toResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toResponse(item);
     }
 
     @Transactional
     public void deleteMine(Long itemId, Long donorId) {
-        Item item = itemRepository.findByItemIdAndDonorUserId(itemId, donorId)
-                .orElseThrow(() -> new ApiException("Item not found or not owned by current user"));
-        List<Long> relatedClaimIds = claimRepository.findByItemItemIdOrderByCreatedAtDesc(itemId).stream()
+        Item item = itemMapper.findByItemIdAndDonorUserId(itemId, donorId);
+        if (item == null) {
+            throw new ApiException("Item not found or not owned by current user");
+        }
+        List<Long> relatedClaimIds = claimMapper.findByItemItemIdOrderByCreatedAtDesc(itemId).stream()
                 .map(Claim::getClaimId)
                 .toList();
 
         detachItemFromActivities(itemId);
         if (!relatedClaimIds.isEmpty()) {
-            notificationRepository.deleteByRelatedClaimIdIn(relatedClaimIds);
+            notificationMapper.deleteByRelatedClaimIdIn(relatedClaimIds);
         }
-        claimRepository.deleteByItemItemId(itemId);
-        itemMessageRepository.deleteByItemItemId(itemId);
-        chatMessageRepository.deleteByItemItemId(itemId);
-        reportRepository.deleteByReportedItemItemId(itemId);
-        notificationRepository.deleteByRelatedItemId(itemId);
+        claimMapper.deleteByItemItemId(itemId);
+        itemMessageMapper.deleteByItemItemId(itemId);
+        chatMessageMapper.deleteByItemItemId(itemId);
+        reportMapper.deleteByReportedItemItemId(itemId);
+        notificationMapper.deleteByRelatedItemId(itemId);
         fileStorageService.deleteByUrl(item.getImageUrl());
-        itemRepository.delete(item);
+        itemMapper.deleteById(itemId);
     }
 
     @Transactional
     public ItemResponse offShelfMine(Long itemId, Long donorId) {
-        Item item = itemRepository.findByItemIdAndDonorUserId(itemId, donorId)
-                .orElseThrow(() -> new ApiException("Item not found or not owned by current user"));
+        Item item = itemMapper.findByItemIdAndDonorUserId(itemId, donorId);
+        if (item == null) {
+            throw new ApiException("Item not found or not owned by current user");
+        }
         if (item.getItemStatus() == ItemStatus.DONATED) {
             throw new ApiException("Donated item cannot be off-shelved");
         }
@@ -184,30 +200,39 @@ public class ItemService {
             throw new ApiException("Only available items can be off-shelved");
         }
         item.setItemStatus(ItemStatus.OFF_SHELF);
-        return toResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toResponse(item);
     }
 
     @Transactional
     public ItemResponse approveItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("Item not found"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("Item not found");
+        }
         item.setApprovalStatus(ItemApprovalStatus.APPROVED);
-        return toResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toResponse(item);
     }
 
     @Transactional
     public void save(Item item) {
-        itemRepository.save(item);
+        if (item.getItemId() == null) {
+            itemMapper.insert(item);
+        } else {
+            itemMapper.update(item);
+        }
     }
 
     private void detachItemFromActivities(Long itemId) {
-        List<com.campus.share.entity.Activity> activities = activityRepository.findByItemsItemId(itemId);
+        List<com.campus.share.entity.Activity> activities = activityMapper.findByItemsItemId(itemId);
         if (activities.isEmpty()) {
             return;
         }
         for (com.campus.share.entity.Activity activity : activities) {
+            activityMapper.deleteActivityItemByItemId(itemId);
             activity.getItems().removeIf(activityItem -> itemId.equals(activityItem.getItemId()));
         }
-        activityRepository.saveAll(activities);
     }
 
     private String normalize(String value) {
@@ -229,7 +254,7 @@ public class ItemService {
     }
 
     private void ensureCategoryExists(String categoryName) {
-        if (!itemCategoryRepository.existsByCategoryName(categoryName)) {
+        if (!itemCategoryMapper.existsByCategoryName(categoryName)) {
             throw new ApiException("Category does not exist, please choose a valid category");
         }
     }
@@ -237,9 +262,9 @@ public class ItemService {
     private ItemResponse toResponse(Item item) {
         return ItemResponse.builder()
                 .itemId(item.getItemId())
-                .donorId(item.getDonor().getUserId())
-                .donorName(item.getDonor().getFullName())
-                .donorRole(item.getDonor().getUserRole())
+                .donorId(item.getDonor() != null ? item.getDonor().getUserId() : item.getDonorId())
+                .donorName(item.getDonor() != null ? item.getDonor().getFullName() : null)
+                .donorRole(item.getDonor() != null ? item.getDonor().getUserRole() : null)
                 .itemName(item.getItemName())
                 .category(item.getCategory())
                 .itemDescription(item.getItemDescription())

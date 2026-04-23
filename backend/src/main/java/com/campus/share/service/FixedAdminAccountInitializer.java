@@ -3,7 +3,7 @@ package com.campus.share.service;
 import com.campus.share.config.AdminAccountProperties;
 import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class FixedAdminAccountInitializer {
 
-    private final UserRepository userRepository;
+    private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AdminAccountProperties adminAccountProperties;
 
@@ -30,9 +30,13 @@ public class FixedAdminAccountInitializer {
             return;
         }
 
-        User admin = userRepository.findByLoginAccount(account)
-                .or(() -> userRepository.findByStudentNo(account))
-                .orElseGet(User::new);
+        User admin = userMapper.findByLoginAccount(account);
+        if (admin == null) {
+            admin = userMapper.findByStudentNo(account);
+        }
+        if (admin == null) {
+            admin = new User();
+        }
 
         admin.setLoginAccount(account);
         admin.setStudentNo(account);
@@ -42,7 +46,11 @@ public class FixedAdminAccountInitializer {
         admin.setEnabled(true);
         admin.setPasswordHash(passwordEncoder.encode(password));
 
-        userRepository.save(admin);
+        if (admin.getUserId() == null) {
+            userMapper.insert(admin);
+        } else {
+            userMapper.update(admin);
+        }
     }
 
     private String normalize(String value) {

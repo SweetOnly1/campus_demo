@@ -7,9 +7,9 @@ import com.campus.share.entity.ItemApprovalStatus;
 import com.campus.share.entity.ItemMessage;
 import com.campus.share.entity.User;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.ItemMessageRepository;
-import com.campus.share.repository.ItemRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.ItemMessageMapper;
+import com.campus.share.mapper.ItemMapper;
+import com.campus.share.mapper.UserMapper;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,36 +19,46 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ItemMessageService {
 
-    private final ItemMessageRepository itemMessageRepository;
-    private final ItemRepository itemRepository;
-    private final UserRepository userRepository;
+    private final ItemMessageMapper itemMessageMapper;
+    private final ItemMapper itemMapper;
+    private final UserMapper userMapper;
 
     @Transactional(readOnly = true)
     public List<ItemMessageResponse> listByItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("Item not found"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("Item not found");
+        }
         if (item.getApprovalStatus() != ItemApprovalStatus.APPROVED) {
             throw new ApiException("Item is pending approval");
         }
-        return itemMessageRepository.findByItemItemIdOrderByCreatedAtAsc(itemId)
+        return itemMessageMapper.findByItemItemIdOrderByCreatedAtAsc(itemId)
                 .stream().map(this::toResponse).toList();
     }
 
     @Transactional
     public ItemMessageResponse create(Long itemId, Long senderUserId, ItemMessageCreateRequest request) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("Item not found"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("Item not found");
+        }
         if (item.getApprovalStatus() != ItemApprovalStatus.APPROVED) {
             throw new ApiException("Item is pending approval");
         }
-        User sender = userRepository.findById(senderUserId)
-                .orElseThrow(() -> new ApiException("User not found"));
+        User sender = userMapper.findById(senderUserId);
+        if (sender == null) {
+            throw new ApiException("User not found");
+        }
 
         ItemMessage message = new ItemMessage();
+        message.setItemId(itemId);
         message.setItem(item);
+        message.setSenderUserId(senderUserId);
         message.setSender(sender);
         message.setMessageContent(request.getMessageContent().trim());
 
-        ItemMessage saved = itemMessageRepository.save(message);
-        return toResponse(saved);
+        itemMessageMapper.insert(message);
+        return toResponse(message);
     }
 
     private ItemMessageResponse toResponse(ItemMessage message) {

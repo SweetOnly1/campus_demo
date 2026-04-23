@@ -7,7 +7,7 @@ import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
 import com.campus.share.entity.UserVerificationStatus;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.UserMapper;
 import com.campus.share.security.CustomUserDetails;
 import com.campus.share.security.JwtService;
 import io.jsonwebtoken.JwtException;
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private final UserRepository userRepository;
+    private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RevokedTokenService revokedTokenService;
@@ -39,10 +39,10 @@ public class AuthService {
         if (phoneNumber != null && !PHONE_PATTERN.matcher(phoneNumber).matches()) {
             throw new ApiException("Invalid phone number format");
         }
-        if (phoneNumber != null && userRepository.existsByPhoneNumber(phoneNumber)) {
+        if (phoneNumber != null && userMapper.existsByPhoneNumber(phoneNumber)) {
             throw new ApiException("Phone number already exists");
         }
-        if (studentNo != null && userRepository.existsByStudentNo(studentNo)) {
+        if (studentNo != null && userMapper.existsByStudentNo(studentNo)) {
             throw new ApiException("Student number already exists");
         }
 
@@ -60,16 +60,18 @@ public class AuthService {
         user.setVerificationSubmittedAt(LocalDateTime.now());
         user.setVerificationReviewedAt(null);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        User saved = userRepository.save(user);
+        userMapper.insert(user);
 
-        return buildAuthResponse(saved);
+        return buildAuthResponse(user);
     }
 
     @Transactional(readOnly = true)
     public AuthResponse login(AuthLoginRequest request) {
         String account = request.getAccount().trim();
-        User user = userRepository.findByStudentNoOrPhoneNumber(account)
-                .orElseThrow(() -> new ApiException("账号不存在"));
+        User user = userMapper.findByStudentNoOrPhoneNumber(account);
+        if (user == null) {
+            throw new ApiException("账号不存在");
+        }
 
         if (!user.isEnabled()) {
             throw new ApiException("账号已被禁用");

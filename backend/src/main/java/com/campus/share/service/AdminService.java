@@ -21,24 +21,22 @@ import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
 import com.campus.share.entity.UserVerificationStatus;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.ActivityDonationRepository;
-import com.campus.share.repository.ActivityRepository;
-import com.campus.share.repository.ChatMessageRepository;
-import com.campus.share.repository.ClaimRepository;
-import com.campus.share.repository.ItemCategoryRepository;
-import com.campus.share.repository.ItemMessageRepository;
-import com.campus.share.repository.ItemRepository;
-import com.campus.share.repository.NotificationRepository;
-import com.campus.share.repository.ReportRepository;
-import com.campus.share.repository.RevokedTokenRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.ActivityDonationMapper;
+import com.campus.share.mapper.ActivityMapper;
+import com.campus.share.mapper.ChatMessageMapper;
+import com.campus.share.mapper.ClaimMapper;
+import com.campus.share.mapper.ItemCategoryMapper;
+import com.campus.share.mapper.ItemMessageMapper;
+import com.campus.share.mapper.ItemMapper;
+import com.campus.share.mapper.NotificationMapper;
+import com.campus.share.mapper.ReportMapper;
+import com.campus.share.mapper.RevokedTokenMapper;
+import com.campus.share.mapper.UserMapper;
 import com.campus.share.service.storage.FileStorageService;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -48,37 +46,40 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminService {
 
     private final AdminAccountProperties adminAccountProperties;
-    private final UserRepository userRepository;
-    private final ItemCategoryRepository itemCategoryRepository;
-    private final ItemRepository itemRepository;
-    private final ItemMessageRepository itemMessageRepository;
-    private final ClaimRepository claimRepository;
-    private final ChatMessageRepository chatMessageRepository;
-    private final NotificationRepository notificationRepository;
-    private final RevokedTokenRepository revokedTokenRepository;
-    private final ActivityRepository activityRepository;
-    private final ActivityDonationRepository activityDonationRepository;
-    private final ReportRepository reportRepository;
+    private final UserMapper userMapper;
+    private final ItemCategoryMapper itemCategoryMapper;
+    private final ItemMapper itemMapper;
+    private final ItemMessageMapper itemMessageMapper;
+    private final ClaimMapper claimMapper;
+    private final ChatMessageMapper chatMessageMapper;
+    private final NotificationMapper notificationMapper;
+    private final RevokedTokenMapper revokedTokenMapper;
+    private final ActivityMapper activityMapper;
+    private final ActivityDonationMapper activityDonationMapper;
+    private final ReportMapper reportMapper;
     private final FileStorageService fileStorageService;
 
     @Transactional(readOnly = true)
     public PageResponse<AdminUserResponse> searchUsers(
             String keyword, UserRole role, Boolean enabled, int page, int size) {
         String safeKeyword = normalize(keyword);
-        Page<User> userPage = userRepository.searchForAdmin(
-                safeKeyword,
-                role,
-                enabled,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<AdminUserResponse> content = userPage.getContent().stream().map(this::toAdminUserResponse).toList();
-        return new PageResponse<>(content, userPage.getNumber(), userPage.getSize(),
-                userPage.getTotalElements(), userPage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = userMapper.searchForAdminCount(safeKeyword, role, enabled);
+        List<User> users = userMapper.searchForAdmin(safeKeyword, role, enabled, offset, safeSize);
+
+        List<AdminUserResponse> content = users.stream().map(this::toAdminUserResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional
     public AdminUserResponse setUserEnabled(Long userId, boolean enabled, Long currentAdminId) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException("用户不存在"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ApiException("用户不存在");
+        }
         if (isFixedAdmin(user) && !enabled) {
             throw new ApiException("固定管理员账号不可禁用");
         }
@@ -86,13 +87,16 @@ public class AdminService {
             throw new ApiException("不能禁用当前登录账号");
         }
         user.setEnabled(enabled);
-        User saved = userRepository.save(user);
-        return toAdminUserResponse(saved);
+        userMapper.update(user);
+        return toAdminUserResponse(user);
     }
 
     @Transactional
     public void deleteUser(Long userId, Long currentAdminId) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException("用户不存在"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ApiException("用户不存在");
+        }
         if (isFixedAdmin(user)) {
             throw new ApiException("固定管理员账号不可删除");
         }
@@ -100,13 +104,16 @@ public class AdminService {
             throw new ApiException("不能删除当前登录账号");
         }
         cleanupUserRelatedData(userId);
-        revokedTokenRepository.deleteByUserId(userId);
-        userRepository.delete(user);
+        revokedTokenMapper.deleteByUserId(userId);
+        userMapper.deleteById(userId);
     }
 
     @Transactional
     public AdminUserResponse updateUser(Long userId, Long currentAdminId, AdminUserUpdateRequest request) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException("用户不存在"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ApiException("用户不存在");
+        }
         if (userId.equals(currentAdminId) && Boolean.FALSE.equals(request.getEnabled())) {
             throw new ApiException("不能禁用当前登录账号");
         }
@@ -121,12 +128,16 @@ public class AdminService {
         user.setUserRole(request.getRole());
         user.setEnabled(request.getEnabled());
         user.setReputationScore(request.getReputationScore());
-        return toAdminUserResponse(userRepository.save(user));
+        userMapper.update(user);
+        return toAdminUserResponse(user);
     }
 
     @Transactional
     public AdminUserResponse reviewUserVerification(Long userId, AdminUserVerificationRequest request) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException("用户不存在"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ApiException("用户不存在");
+        }
         if (isFixedAdmin(user)) {
             throw new ApiException("固定管理员认证状态不可修改");
         }
@@ -143,7 +154,8 @@ public class AdminService {
             user.setVerificationRejectReason(reason);
         }
         user.setVerificationReviewedAt(LocalDateTime.now());
-        return toAdminUserResponse(userRepository.save(user));
+        userMapper.update(user);
+        return toAdminUserResponse(user);
     }
 
     @Transactional(readOnly = true)
@@ -156,24 +168,28 @@ public class AdminService {
             LocalDateTime createdBefore,
             int page,
             int size) {
-        Page<Item> itemPage = itemRepository.searchForAdmin(
-                normalize(keyword),
-                normalize(category),
-                itemStatus,
-                approvalStatus,
-                createdAfter,
-                createdBefore,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<ItemResponse> content = itemPage.getContent().stream().map(this::toItemResponse).toList();
-        return new PageResponse<>(content, itemPage.getNumber(), itemPage.getSize(),
-                itemPage.getTotalElements(), itemPage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = itemMapper.searchForAdminCount(
+                normalize(keyword), normalize(category), itemStatus, approvalStatus,
+                createdAfter, createdBefore);
+        List<Item> items = itemMapper.searchForAdmin(
+                normalize(keyword), normalize(category), itemStatus, approvalStatus,
+                createdAfter, createdBefore, offset, safeSize);
+
+        List<ItemResponse> content = items.stream().map(this::toItemResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional
     public ItemResponse createItem(ItemCreateRequest request, MultipartFile imageFile, Long donorUserId, Long currentAdminId) {
         Long targetDonorId = donorUserId != null ? donorUserId : currentAdminId;
-        User donor = userRepository.findById(targetDonorId).orElseThrow(() -> new ApiException("发布者用户不存在"));
+        User donor = userMapper.findById(targetDonorId);
+        if (donor == null) {
+            throw new ApiException("发布者用户不存在");
+        }
         if (!donor.isEnabled()) {
             throw new ApiException("发布者用户已被禁用");
         }
@@ -182,6 +198,7 @@ public class AdminService {
         ensureCategoryExists(category);
 
         Item item = new Item();
+        item.setDonorId(targetDonorId);
         item.setDonor(donor);
         item.setItemName(request.getItemName().trim());
         item.setCategory(category);
@@ -189,41 +206,56 @@ public class AdminService {
         item.setPickupLocation(request.getPickupLocation().trim());
         item.setImageUrl(fileStorageService.storeImage(imageFile));
         item.setItemStatus(ItemStatus.AVAILABLE);
-        // Admin-created items are directly approved.
         item.setApprovalStatus(ItemApprovalStatus.APPROVED);
 
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.insert(item);
+        return toItemResponse(item);
     }
 
     @Transactional
     public ItemResponse approveItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         item.setApprovalStatus(ItemApprovalStatus.APPROVED);
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toItemResponse(item);
     }
 
     @Transactional
     public ItemResponse rejectItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         item.setApprovalStatus(ItemApprovalStatus.REJECTED);
         if (item.getItemStatus() == ItemStatus.AVAILABLE) {
             item.setItemStatus(ItemStatus.OFF_SHELF);
         }
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toItemResponse(item);
     }
 
     @Transactional
     public ItemResponse forceOffShelfItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         if (item.getItemStatus() != ItemStatus.OFF_SHELF) {
             item.setItemStatus(ItemStatus.OFF_SHELF);
         }
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toItemResponse(item);
     }
 
     @Transactional
     public ItemResponse restoreItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         if (item.getApprovalStatus() != ItemApprovalStatus.APPROVED) {
             throw new ApiException("仅已通过审核的物品可恢复上架");
         }
@@ -231,22 +263,29 @@ public class AdminService {
             throw new ApiException("仅已下架物品可恢复");
         }
         item.setItemStatus(ItemStatus.AVAILABLE);
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toItemResponse(item);
     }
 
     @Transactional
     public void deleteItem(Long itemId) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         if (hasRelatedRecordsForItem(itemId)) {
             throw new ApiException("物品存在关联业务数据，无法删除");
         }
         detachItemFromActivities(itemId);
-        itemRepository.delete(item);
+        itemMapper.deleteById(itemId);
     }
 
     @Transactional
     public ItemResponse updateItem(Long itemId, AdminItemUpdateRequest request) {
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         String nextCategory = request.getCategory().trim();
         ensureCategoryExists(nextCategory);
 
@@ -256,7 +295,8 @@ public class AdminService {
         item.setPickupLocation(request.getPickupLocation().trim());
         item.setItemStatus(request.getItemStatus());
         item.setApprovalStatus(request.getApprovalStatus());
-        return toItemResponse(itemRepository.save(item));
+        itemMapper.update(item);
+        return toItemResponse(item);
     }
 
     @Transactional
@@ -264,18 +304,21 @@ public class AdminService {
         if (imageFile == null || imageFile.isEmpty()) {
             throw new ApiException("请上传图片文件");
         }
-        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ApiException("物品不存在"));
+        Item item = itemMapper.findById(itemId);
+        if (item == null) {
+            throw new ApiException("物品不存在");
+        }
         String oldImageUrl = item.getImageUrl();
         String newImageUrl = fileStorageService.storeImage(imageFile);
         item.setImageUrl(newImageUrl);
-        Item saved = itemRepository.save(item);
+        itemMapper.update(item);
         fileStorageService.deleteByUrl(oldImageUrl);
-        return toItemResponse(saved);
+        return toItemResponse(item);
     }
 
     @Transactional(readOnly = true)
     public List<ItemCategoryResponse> listCategories() {
-        return itemCategoryRepository.findAll().stream()
+        return itemCategoryMapper.findAll().stream()
                 .sorted(Comparator.comparing(ItemCategory::getCategoryName, String.CASE_INSENSITIVE_ORDER))
                 .map(this::toCategoryResponse)
                 .toList();
@@ -284,40 +327,46 @@ public class AdminService {
     @Transactional
     public ItemCategoryResponse createCategory(ItemCategoryUpsertRequest request) {
         String name = normalizeCategoryName(request.getCategoryName());
-        if (itemCategoryRepository.existsByCategoryName(name)) {
+        if (itemCategoryMapper.existsByCategoryName(name)) {
             throw new ApiException("分类已存在");
         }
         ItemCategory category = new ItemCategory();
         category.setCategoryName(name);
-        return toCategoryResponse(itemCategoryRepository.save(category));
+        itemCategoryMapper.insert(category);
+        return toCategoryResponse(category);
     }
 
     @Transactional
     public ItemCategoryResponse updateCategory(Long categoryId, ItemCategoryUpsertRequest request) {
-        ItemCategory category = itemCategoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ApiException("分类不存在"));
+        ItemCategory category = itemCategoryMapper.findById(categoryId);
+        if (category == null) {
+            throw new ApiException("分类不存在");
+        }
         String nextName = normalizeCategoryName(request.getCategoryName());
         String previousName = category.getCategoryName();
 
-        if (!previousName.equals(nextName) && itemCategoryRepository.existsByCategoryName(nextName)) {
+        if (!previousName.equals(nextName) && itemCategoryMapper.existsByCategoryName(nextName)) {
             throw new ApiException("分类名称已存在");
         }
 
         if (!previousName.equals(nextName)) {
-            itemRepository.bulkRenameCategory(previousName, nextName);
+            itemMapper.bulkRenameCategory(previousName, nextName);
             category.setCategoryName(nextName);
         }
-        return toCategoryResponse(itemCategoryRepository.save(category));
+        itemCategoryMapper.update(category);
+        return toCategoryResponse(category);
     }
 
     @Transactional
     public void deleteCategory(Long categoryId) {
-        ItemCategory category = itemCategoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ApiException("分类不存在"));
-        if (itemRepository.countByCategory(category.getCategoryName()) > 0) {
+        ItemCategory category = itemCategoryMapper.findById(categoryId);
+        if (category == null) {
+            throw new ApiException("分类不存在");
+        }
+        if (itemMapper.countByCategory(category.getCategoryName()) > 0) {
             throw new ApiException("分类已被物品使用，无法删除");
         }
-        itemCategoryRepository.delete(category);
+        itemCategoryMapper.deleteById(categoryId);
     }
 
     @Transactional(readOnly = true)
@@ -329,103 +378,103 @@ public class AdminService {
             LocalDateTime createdBefore,
             int page,
             int size) {
-        Page<ItemMessage> messagePage = itemMessageRepository.searchForAdmin(
-                normalize(keyword),
-                itemId,
-                senderUserId,
-                createdAfter,
-                createdBefore,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<ItemMessageResponse> content = messagePage.getContent().stream().map(this::toMessageResponse).toList();
-        return new PageResponse<>(content, messagePage.getNumber(), messagePage.getSize(),
-                messagePage.getTotalElements(), messagePage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = itemMessageMapper.searchForAdminCount(
+                normalize(keyword), itemId, senderUserId, createdAfter, createdBefore);
+        List<ItemMessage> messages = itemMessageMapper.searchForAdmin(
+                normalize(keyword), itemId, senderUserId, createdAfter, createdBefore, offset, safeSize);
+
+        List<ItemMessageResponse> content = messages.stream().map(this::toMessageResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional
     public void deleteItemMessage(Long messageId) {
-        ItemMessage message = itemMessageRepository.findById(messageId)
-                .orElseThrow(() -> new ApiException("留言不存在"));
-        itemMessageRepository.delete(message);
+        ItemMessage message = itemMessageMapper.findById(messageId);
+        if (message == null) {
+            throw new ApiException("留言不存在");
+        }
+        itemMessageMapper.deleteById(messageId);
     }
 
     private void cleanupUserRelatedData(Long userId) {
-        List<Long> requesterClaimIds = claimRepository.findByRequesterUserIdOrderByCreatedAtDesc(userId).stream()
+        List<Long> requesterClaimIds = claimMapper.findByRequesterUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(Claim::getClaimId)
                 .toList();
 
-        List<Item> ownedItems = itemRepository.findByDonorUserIdOrderByCreatedAtDesc(userId);
+        List<Item> ownedItems = itemMapper.findByDonorUserIdOrderByCreatedAtDesc(userId);
         for (Item ownedItem : ownedItems) {
             cleanupItemRelatedData(ownedItem);
         }
 
         if (!requesterClaimIds.isEmpty()) {
-            notificationRepository.deleteByRelatedClaimIdIn(requesterClaimIds);
+            notificationMapper.deleteByRelatedClaimIdIn(requesterClaimIds);
         }
-        claimRepository.deleteByRequesterUserId(userId);
+        claimMapper.deleteByRequesterUserId(userId);
 
-        itemMessageRepository.deleteBySenderUserId(userId);
-        chatMessageRepository.deleteBySenderUserIdOrRecipientUserId(userId, userId);
-        activityDonationRepository.deleteByStudentUserId(userId);
+        itemMessageMapper.deleteBySenderUserId(userId);
+        chatMessageMapper.deleteBySenderUserIdOrRecipientUserId(userId, userId);
+        activityDonationMapper.deleteByStudentUserId(userId);
 
-        reportRepository.deleteByReporterUserIdOrReportedUserUserId(userId, userId);
+        reportMapper.deleteByReporterUserIdOrReportedUserUserId(userId, userId);
 
-        List<com.campus.share.entity.Activity> teachingActivities = activityRepository.findByTeacherUserIdOrderByCreatedAtDesc(userId);
-        if (!teachingActivities.isEmpty()) {
-            activityRepository.deleteAll(teachingActivities);
+        List<com.campus.share.entity.Activity> teachingActivities = activityMapper.findByTeacherUserIdOrderByCreatedAtDesc(userId);
+        for (com.campus.share.entity.Activity activity : teachingActivities) {
+            activityMapper.deleteActivityItemByActivityId(activity.getActivityId());
+            activityMapper.deleteById(activity.getActivityId());
         }
 
-        notificationRepository.deleteByRecipientUserId(userId);
+        notificationMapper.deleteByRecipientUserId(userId);
     }
 
     private void cleanupItemRelatedData(Item item) {
         Long itemId = item.getItemId();
-        List<Long> relatedClaimIds = claimRepository.findByItemItemIdOrderByCreatedAtDesc(itemId).stream()
+        List<Long> relatedClaimIds = claimMapper.findByItemItemIdOrderByCreatedAtDesc(itemId).stream()
                 .map(Claim::getClaimId)
                 .toList();
 
         detachItemFromActivities(itemId);
         if (!relatedClaimIds.isEmpty()) {
-            notificationRepository.deleteByRelatedClaimIdIn(relatedClaimIds);
+            notificationMapper.deleteByRelatedClaimIdIn(relatedClaimIds);
         }
-        claimRepository.deleteByItemItemId(itemId);
-        itemMessageRepository.deleteByItemItemId(itemId);
-        chatMessageRepository.deleteByItemItemId(itemId);
-        reportRepository.deleteByReportedItemItemId(itemId);
-        notificationRepository.deleteByRelatedItemId(itemId);
+        claimMapper.deleteByItemItemId(itemId);
+        itemMessageMapper.deleteByItemItemId(itemId);
+        chatMessageMapper.deleteByItemItemId(itemId);
+        reportMapper.deleteByReportedItemItemId(itemId);
+        notificationMapper.deleteByRelatedItemId(itemId);
         fileStorageService.deleteByUrl(item.getImageUrl());
-        itemRepository.delete(item);
+        itemMapper.deleteById(itemId);
     }
 
     private boolean hasRelatedRecords(Long userId) {
-        return itemRepository.existsByDonorUserId(userId)
-                || claimRepository.existsByRequesterUserId(userId)
-                || claimRepository.existsByItemDonorUserId(userId)
-                || itemMessageRepository.existsBySenderUserId(userId)
-                || chatMessageRepository.existsBySenderUserIdOrRecipientUserId(userId, userId)
-                || notificationRepository.existsByRecipientUserId(userId)
-                || reportRepository.existsByReporterUserId(userId)
-                || reportRepository.existsByReportedUserUserId(userId)
-                || activityRepository.existsByTeacherUserId(userId);
+        return itemMapper.existsByDonorUserId(userId)
+                || claimMapper.existsByRequesterUserId(userId)
+                || claimMapper.existsByItemDonorUserId(userId)
+                || itemMessageMapper.existsBySenderUserId(userId)
+                || chatMessageMapper.existsBySenderUserIdOrRecipientUserId(userId, userId)
+                || notificationMapper.existsByRecipientUserId(userId)
+                || reportMapper.existsByReporterUserId(userId)
+                || reportMapper.existsByReportedUserUserId(userId)
+                || activityMapper.existsByTeacherUserId(userId);
     }
 
     private boolean hasRelatedRecordsForItem(Long itemId) {
-        return claimRepository.existsByItemItemId(itemId)
-                || itemMessageRepository.existsByItemItemId(itemId)
-                || chatMessageRepository.existsByItemItemId(itemId)
-                || reportRepository.existsByReportedItemItemId(itemId)
-                || notificationRepository.existsByRelatedItemId(itemId);
+        return claimMapper.existsByItemItemId(itemId)
+                || itemMessageMapper.existsByItemItemId(itemId)
+                || chatMessageMapper.existsByItemItemId(itemId)
+                || reportMapper.existsByReportedItemItemId(itemId)
+                || notificationMapper.existsByRelatedItemId(itemId);
     }
 
     private void detachItemFromActivities(Long itemId) {
-        List<com.campus.share.entity.Activity> activities = activityRepository.findByItemsItemId(itemId);
+        List<com.campus.share.entity.Activity> activities = activityMapper.findByItemsItemId(itemId);
         if (activities.isEmpty()) {
             return;
         }
-        for (com.campus.share.entity.Activity activity : activities) {
-            activity.getItems().removeIf(item -> itemId.equals(item.getItemId()));
-        }
-        activityRepository.saveAll(activities);
+        activityMapper.deleteActivityItemByItemId(itemId);
     }
 
     private String normalize(String value) {
@@ -455,8 +504,8 @@ public class AdminService {
     }
 
     private void ensureCategoryExists(String categoryName) {
-        if (!itemCategoryRepository.existsByCategoryName(categoryName)) {
-            throw new ApiException("分类不存在，请先创建分类");
+        if (!itemCategoryMapper.existsByCategoryName(categoryName)) {
+            throw new ApiException("分类不存在，请选择有效分类");
         }
     }
 
@@ -481,9 +530,9 @@ public class AdminService {
     private ItemResponse toItemResponse(Item item) {
         return ItemResponse.builder()
                 .itemId(item.getItemId())
-                .donorId(item.getDonor().getUserId())
-                .donorName(item.getDonor().getFullName())
-                .donorRole(item.getDonor().getUserRole())
+                .donorId(item.getDonor() != null ? item.getDonor().getUserId() : item.getDonorId())
+                .donorName(item.getDonor() != null ? item.getDonor().getFullName() : null)
+                .donorRole(item.getDonor() != null ? item.getDonor().getUserRole() : null)
                 .itemName(item.getItemName())
                 .category(item.getCategory())
                 .itemDescription(item.getItemDescription())
@@ -510,7 +559,7 @@ public class AdminService {
         return ItemCategoryResponse.builder()
                 .categoryId(category.getCategoryId())
                 .categoryName(category.getCategoryName())
-                .itemCount(itemRepository.countByCategory(category.getCategoryName()))
+                .itemCount(itemMapper.countByCategory(category.getCategoryName()))
                 .createdAt(category.getCreatedAt())
                 .updatedAt(category.getUpdatedAt())
                 .build();

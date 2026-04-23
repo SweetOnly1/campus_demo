@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ItemMessageMapper">
+
+    <resultMap id="itemMessageResultMap" type="ItemMessage">
+        <id property="messageId" column="message_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="senderUserId" column="sender_user_id"/>
+        <result property="messageContent" column="message_content"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="item" javaType="Item">
+            <id property="itemId" column="item_item_id"/>
+            <result property="itemName" column="item_item_name"/>
+        </association>
+        <association property="sender" javaType="User">
+            <id property="userId" column="sender_user_id"/>
+            <result property="fullName" column="sender_full_name"/>
+        </association>
+    </resultMap>
+
+    <select id="findById" resultMap="itemMessageResultMap">
+        SELECT m.*, i.item_id AS item_item_id, i.item_name AS item_item_name,
+               u.full_name AS sender_full_name
+        FROM item_messages m
+        LEFT JOIN items i ON m.item_id = i.item_id
+        LEFT JOIN users u ON m.sender_user_id = u.user_id
+        WHERE m.message_id = #{messageId}
+    </select>
+
+    <select id="findByItemItemIdOrderByCreatedAtAsc" resultMap="itemMessageResultMap">
+        SELECT m.*, i.item_id AS item_item_id, i.item_name AS item_item_name,
+               u.full_name AS sender_full_name
+        FROM item_messages m
+        LEFT JOIN items i ON m.item_id = i.item_id
+        LEFT JOIN users u ON m.sender_user_id = u.user_id
+        WHERE m.item_id = #{itemId} ORDER BY m.created_at ASC
+    </select>
+
+    <sql id="adminSearchWhere">
+        WHERE (#{keyword} IS NULL OR
+                LOWER(m.message_content) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(COALESCE(u.full_name, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(COALESCE(i.item_name, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          AND (#{itemId} IS NULL OR m.item_id = #{itemId})
+          AND (#{senderUserId} IS NULL OR m.sender_user_id = #{senderUserId})
+          AND (#{createdAfter} IS NULL OR m.created_at >= #{createdAfter})
+          AND (#{createdBefore} IS NULL OR m.created_at &lt;= #{createdBefore})
+    </sql>
+
+    <select id="searchForAdmin" resultMap="itemMessageResultMap">
+        SELECT m.*, i.item_id AS item_item_id, i.item_name AS item_item_name,
+               u.full_name AS sender_full_name
+        FROM item_messages m
+        LEFT JOIN items i ON m.item_id = i.item_id
+        LEFT JOIN users u ON m.sender_user_id = u.user_id
+        <include refid="adminSearchWhere"/>
+        ORDER BY m.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForAdminCount" resultType="long">
+        SELECT COUNT(*) FROM item_messages m
+        LEFT JOIN items i ON m.item_id = i.item_id
+        LEFT JOIN users u ON m.sender_user_id = u.user_id
+        <include refid="adminSearchWhere"/>
+    </select>
+
+    <select id="existsByItemItemId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM item_messages WHERE item_id = #{itemId}
+    </select>
+
+    <delete id="deleteByItemItemId">
+        DELETE FROM item_messages WHERE item_id = #{itemId}
+    </delete>
+
+    <select id="existsBySenderUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM item_messages WHERE sender_user_id = #{senderUserId}
+    </select>
+
+    <delete id="deleteBySenderUserId">
+        DELETE FROM item_messages WHERE sender_user_id = #{senderUserId}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="messageId" keyColumn="message_id">
+        INSERT INTO item_messages (item_id, sender_user_id, message_content)
+        VALUES (#{itemId}, #{senderUserId}, #{messageContent})
+    </insert>
+
+    <delete id="deleteById">
+        DELETE FROM item_messages WHERE message_id = #{messageId}
+    </delete>
+
+</mapper>

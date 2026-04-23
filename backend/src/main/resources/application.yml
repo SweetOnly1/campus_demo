@@ -7,19 +7,19 @@ spring:
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        format_sql: true
-    show-sql: false
   flyway:
     enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     baseline-on-migrate: true
     baseline-version: 7
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.campus.share.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 100
+    default-statement-timeout: 30
 
 logging:
   level:
@@ -31,7 +31,6 @@ app:
     password: admin123456
     full-name: System Admin
   jwt:
-    # 64-byte base64 secret for HMAC-SHA256
     secret: M2R2NnZQY0l5R0M5TEY4dEFkYW5HMGN2a2xFR2c5U2hBVEpGb3JYdW1yU1h3a3h5N3N4bWhqYVJ0NnJqQw==
     expiration-seconds: 7200
   item:

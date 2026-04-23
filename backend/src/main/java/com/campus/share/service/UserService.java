@@ -7,7 +7,7 @@ import com.campus.share.dto.UserProfileUpdateRequest;
 import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.UserMapper;
 import com.campus.share.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserService {
 
-    private final UserRepository userRepository;
+    private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AdminAccountProperties adminAccountProperties;
 
@@ -34,8 +34,8 @@ public class UserService {
     public UserProfileResponse updateMyProfile(UserProfileUpdateRequest request) {
         User user = getCurrentUser();
         user.setFullName(request.getFullName().trim());
-        User saved = userRepository.save(user);
-        return toProfileResponse(saved);
+        userMapper.update(user);
+        return toProfileResponse(user);
     }
 
     @Transactional
@@ -54,12 +54,15 @@ public class UserService {
             throw new ApiException("Password confirmation does not match");
         }
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        userRepository.save(user);
+        userMapper.update(user);
     }
 
     @Transactional
     public UserProfileResponse updateUserRole(Long userId, UserRole role) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException("User not found"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new ApiException("User not found");
+        }
         if (role == UserRole.ADMIN && !isFixedAdmin(user)) {
             throw new ApiException("Only fixed admin account can have ADMIN role");
         }
@@ -67,8 +70,8 @@ public class UserService {
             throw new ApiException("Fixed admin role cannot be changed");
         }
         user.setUserRole(role);
-        User saved = userRepository.save(user);
-        return toProfileResponse(saved);
+        userMapper.update(user);
+        return toProfileResponse(user);
     }
 
     private User getCurrentUser() {
@@ -76,8 +79,11 @@ public class UserService {
         if (authentication == null || !(authentication.getPrincipal() instanceof CustomUserDetails details)) {
             throw new ApiException("Authentication required");
         }
-        return userRepository.findById(details.getUserId())
-                .orElseThrow(() -> new ApiException("User not found"));
+        User user = userMapper.findById(details.getUserId());
+        if (user == null) {
+            throw new ApiException("User not found");
+        }
+        return user;
     }
 
     private boolean isFixedAdmin(User user) {

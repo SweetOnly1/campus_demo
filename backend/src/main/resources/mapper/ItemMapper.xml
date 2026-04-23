@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ItemMapper">
+
+    <resultMap id="itemResultMap" type="Item">
+        <id property="itemId" column="item_id"/>
+        <result property="donorId" column="donor_id"/>
+        <result property="itemName" column="item_name"/>
+        <result property="category" column="category"/>
+        <result property="itemDescription" column="item_description"/>
+        <result property="imageUrl" column="image_url"/>
+        <result property="pickupLocation" column="pickup_location"/>
+        <result property="itemStatus" column="item_status"/>
+        <result property="approvalStatus" column="approval_status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <association property="donor" javaType="User">
+            <id property="userId" column="donor_user_id"/>
+            <result property="loginAccount" column="donor_login_account"/>
+            <result property="phoneNumber" column="donor_phone_number"/>
+            <result property="studentNo" column="donor_student_no"/>
+            <result property="fullName" column="donor_full_name"/>
+            <result property="userRole" column="donor_user_role"/>
+            <result property="enabled" column="donor_is_enabled"/>
+            <result property="verificationStatus" column="donor_verification_status"/>
+            <result property="reputationScore" column="donor_reputation_score"/>
+            <result property="passwordHash" column="donor_password_hash"/>
+            <result property="registeredAt" column="donor_registered_at"/>
+            <result property="updatedAt" column="donor_updated_at"/>
+        </association>
+    </resultMap>
+
+    <sql id="itemWithDonor">
+        i.*, u.user_id AS donor_user_id, u.login_account AS donor_login_account,
+        u.phone_number AS donor_phone_number, u.student_no AS donor_student_no,
+        u.full_name AS donor_full_name, u.user_role AS donor_user_role,
+        u.is_enabled AS donor_is_enabled, u.verification_status AS donor_verification_status,
+        u.reputation_score AS donor_reputation_score, u.password_hash AS donor_password_hash,
+        u.registered_at AS donor_registered_at, u.updated_at AS donor_updated_at
+    </sql>
+
+    <sql id="itemWithDonorFrom">
+        FROM items i LEFT JOIN users u ON i.donor_id = u.user_id
+    </sql>
+
+    <select id="findById" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        WHERE i.item_id = #{itemId}
+    </select>
+
+    <select id="findByDonorUserIdOrderByCreatedAtDesc" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        WHERE i.donor_id = #{donorId} ORDER BY i.created_at DESC
+    </select>
+
+    <select id="findByItemIdAndDonorUserId" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        WHERE i.item_id = #{itemId} AND i.donor_id = #{donorId}
+    </select>
+
+    <sql id="availableFiltersWhere">
+        WHERE i.item_status = #{status} AND i.approval_status = #{approvalStatus}
+          AND (#{keyword} IS NULL OR
+              LOWER(i.item_name) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+              LOWER(i.category) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+              LOWER(i.item_description) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          AND (#{category} IS NULL OR i.category = #{category})
+          AND (#{createdAfter} IS NULL OR i.created_at >= #{createdAfter})
+          AND (#{createdBefore} IS NULL OR i.created_at &lt;= #{createdBefore})
+    </sql>
+
+    <select id="findAvailableByFilters" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        <include refid="availableFiltersWhere"/>
+        ORDER BY
+        <choose>
+            <when test="sortBy == 'itemName'">i.item_name</when>
+            <when test="sortBy == 'category'">i.category</when>
+            <otherwise>i.created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="sortDirection == 'asc'">ASC</when>
+            <otherwise>DESC</otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findAvailableByFiltersCount" resultType="long">
+        SELECT COUNT(*) FROM items i
+        <include refid="availableFiltersWhere"/>
+    </select>
+
+    <sql id="adminSearchWhere">
+        WHERE (#{keyword} IS NULL OR
+                LOWER(i.item_name) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(i.category) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(i.item_description) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          AND (#{category} IS NULL OR i.category = #{category})
+          AND (#{itemStatus} IS NULL OR i.item_status = #{itemStatus})
+          AND (#{approvalStatus} IS NULL OR i.approval_status = #{approvalStatus})
+          AND (#{createdAfter} IS NULL OR i.created_at >= #{createdAfter})
+          AND (#{createdBefore} IS NULL OR i.created_at &lt;= #{createdBefore})
+    </sql>
+
+    <select id="searchForAdmin" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        <include refid="adminSearchWhere"/>
+        ORDER BY i.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForAdminCount" resultType="long">
+        SELECT COUNT(*) FROM items i
+        <include refid="adminSearchWhere"/>
+    </select>
+
+    <select id="existsByDonorUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM items WHERE donor_id = #{donorUserId}
+    </select>
+
+    <select id="countByCategory" resultType="long">
+        SELECT COUNT(*) FROM items WHERE category = #{category}
+    </select>
+
+    <update id="bulkRenameCategory">
+        UPDATE items SET category = #{newCategory} WHERE category = #{oldCategory}
+    </update>
+
+    <select id="findAllById" resultMap="itemResultMap">
+        SELECT <include refid="itemWithDonor"/> <include refid="itemWithDonorFrom"/>
+        WHERE i.item_id IN
+        <foreach item="id" collection="itemIds" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="itemId" keyColumn="item_id">
+        INSERT INTO items (donor_id, item_name, category, item_description, image_url,
+            pickup_location, item_status, approval_status)
+        VALUES (#{donorId}, #{itemName}, #{category}, #{itemDescription}, #{imageUrl},
+            #{pickupLocation}, #{itemStatus}, #{approvalStatus})
+    </insert>
+
+    <update id="update">
+        UPDATE items SET
+            donor_id = #{donorId},
+            item_name = #{itemName},
+            category = #{category},
+            item_description = #{itemDescription},
+            image_url = #{imageUrl},
+            pickup_location = #{pickupLocation},
+            item_status = #{itemStatus},
+            approval_status = #{approvalStatus}
+        WHERE item_id = #{itemId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM items WHERE item_id = #{itemId}
+    </delete>
+
+</mapper>

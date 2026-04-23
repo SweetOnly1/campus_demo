@@ -1,7 +1,7 @@
 package com.campus.share.security;
 
 import com.campus.share.entity.User;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CustomUserDetailsService implements UserDetailsService {
 
-    private final UserRepository userRepository;
+    private final UserMapper userMapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -24,8 +24,10 @@ public class CustomUserDetailsService implements UserDetailsService {
         } catch (NumberFormatException ex) {
             throw new UsernameNotFoundException("Invalid user identifier");
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        User user = userMapper.findById(userId);
+        if (user == null) {
+            throw new UsernameNotFoundException("User not found");
+        }
         return new CustomUserDetails(user);
     }
 }

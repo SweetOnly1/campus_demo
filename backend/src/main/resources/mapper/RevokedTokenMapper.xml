@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.RevokedTokenMapper">
+
+    <select id="existsByTokenJti" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM revoked_tokens WHERE token_jti = #{tokenJti}
+    </select>
+
+    <select id="existsByUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM revoked_tokens WHERE user_id = #{userId}
+    </select>
+
+    <delete id="deleteByUserId">
+        DELETE FROM revoked_tokens WHERE user_id = #{userId}
+    </delete>
+
+    <delete id="deleteByTokenExpiresAtBefore">
+        DELETE FROM revoked_tokens WHERE token_expires_at &lt; #{time}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="revokedTokenId" keyColumn="revoked_token_id">
+        INSERT INTO revoked_tokens (token_jti, user_id, token_expires_at)
+        VALUES (#{tokenJti}, #{userId}, #{tokenExpiresAt})
+    </insert>
+
+</mapper>

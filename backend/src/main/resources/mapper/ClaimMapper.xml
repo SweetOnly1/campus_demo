@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ClaimMapper">
+
+    <resultMap id="claimResultMap" type="Claim">
+        <id property="claimId" column="claim_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="requesterId" column="requester_id"/>
+        <result property="requestNote" column="request_note"/>
+        <result property="claimStatus" column="claim_status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <association property="item" javaType="Item">
+            <id property="itemId" column="item_item_id"/>
+            <result property="donorId" column="item_donor_id"/>
+            <result property="itemName" column="item_item_name"/>
+            <result property="category" column="item_category"/>
+            <result property="itemDescription" column="item_item_description"/>
+            <result property="imageUrl" column="item_image_url"/>
+            <result property="pickupLocation" column="item_pickup_location"/>
+            <result property="itemStatus" column="item_item_status"/>
+            <result property="approvalStatus" column="item_approval_status"/>
+            <result property="createdAt" column="item_created_at"/>
+            <result property="updatedAt" column="item_updated_at"/>
+            <association property="donor" javaType="User">
+                <id property="userId" column="donor_user_id"/>
+                <result property="fullName" column="donor_full_name"/>
+                <result property="userId" column="donor_user_id"/>
+            </association>
+        </association>
+        <association property="requester" javaType="User">
+            <id property="userId" column="req_user_id"/>
+            <result property="fullName" column="req_full_name"/>
+            <result property="userId" column="req_user_id"/>
+        </association>
+    </resultMap>
+
+    <sql id="claimWithAssociations">
+        c.claim_id, c.item_id, c.requester_id, c.request_note, c.claim_status,
+        c.created_at AS claim_created_at, c.updated_at AS claim_updated_at,
+        i.item_id AS item_item_id, i.donor_id AS item_donor_id, i.item_name AS item_item_name,
+        i.category AS item_category, i.item_description AS item_item_description,
+        i.image_url AS item_image_url, i.pickup_location AS item_pickup_location,
+        i.item_status AS item_item_status, i.approval_status AS item_approval_status,
+        i.created_at AS item_created_at, i.updated_at AS item_updated_at,
+        d.user_id AS donor_user_id, d.full_name AS donor_full_name,
+        r.user_id AS req_user_id, r.full_name AS req_full_name
+    </sql>
+
+    <sql id="claimFrom">
+        FROM claims c
+        LEFT JOIN items i ON c.item_id = i.item_id
+        LEFT JOIN users d ON i.donor_id = d.user_id
+        LEFT JOIN users r ON c.requester_id = r.user_id
+    </sql>
+
+    <select id="findById" resultMap="claimResultMap">
+        SELECT <include refid="claimWithAssociations"/> <include refid="claimFrom"/>
+        WHERE c.claim_id = #{claimId}
+    </select>
+
+    <select id="findByRequesterUserIdOrderByCreatedAtDesc" resultMap="claimResultMap">
+        SELECT <include refid="claimWithAssociations"/> <include refid="claimFrom"/>
+        WHERE c.requester_id = #{requesterId} ORDER BY c.created_at DESC
+    </select>
+
+    <select id="findByItemDonorUserIdOrderByCreatedAtDesc" resultMap="claimResultMap">
+        SELECT <include refid="claimWithAssociations"/> <include refid="claimFrom"/>
+        WHERE i.donor_id = #{ownerId} ORDER BY c.created_at DESC
+    </select>
+
+    <select id="existsByItemItemIdAndRequesterUserIdAndClaimStatus" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM claims
+        WHERE item_id = #{itemId} AND requester_id = #{requesterId} AND claim_status = #{claimStatus}
+    </select>
+
+    <select id="findByItemItemIdAndClaimStatus" resultMap="claimResultMap">
+        SELECT <include refid="claimWithAssociations"/> <include refid="claimFrom"/>
+        WHERE c.item_id = #{itemId} AND c.claim_status = #{claimStatus}
+    </select>
+
+    <select id="existsByItemItemId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM claims WHERE item_id = #{itemId}
+    </select>
+
+    <select id="findByItemItemIdOrderByCreatedAtDesc" resultMap="claimResultMap">
+        SELECT <include refid="claimWithAssociations"/> <include refid="claimFrom"/>
+        WHERE c.item_id = #{itemId} ORDER BY c.created_at DESC
+    </select>
+
+    <select id="existsByRequesterUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM claims WHERE requester_id = #{requesterUserId}
+    </select>
+
+    <select id="existsByItemDonorUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM claims c LEFT JOIN items i ON c.item_id = i.item_id
+        WHERE i.donor_id = #{donorUserId}
+    </select>
+
+    <delete id="deleteByItemItemId">
+        DELETE FROM claims WHERE item_id = #{itemId}
+    </delete>
+
+    <delete id="deleteByRequesterUserId">
+        DELETE FROM claims WHERE requester_id = #{requesterUserId}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="claimId" keyColumn="claim_id">
+        INSERT INTO claims (item_id, requester_id, request_note, claim_status)
+        VALUES (#{itemId}, #{requesterId}, #{requestNote}, #{claimStatus})
+    </insert>
+
+    <update id="update">
+        UPDATE claims SET
+            claim_status = #{claimStatus}
+        WHERE claim_id = #{claimId}
+    </update>
+
+</mapper>

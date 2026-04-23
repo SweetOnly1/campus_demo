@@ -13,17 +13,16 @@ import com.campus.share.entity.Item;
 import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.ActivityDonationRepository;
-import com.campus.share.repository.ActivityRepository;
-import com.campus.share.repository.ItemRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.ActivityDonationMapper;
+import com.campus.share.mapper.ActivityMapper;
+import com.campus.share.mapper.ItemMapper;
+import com.campus.share.mapper.UserMapper;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,51 +30,54 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ActivityService {
 
-    private final ActivityRepository activityRepository;
-    private final ActivityDonationRepository activityDonationRepository;
-    private final UserRepository userRepository;
-    private final ItemRepository itemRepository;
+    private final ActivityMapper activityMapper;
+    private final ActivityDonationMapper activityDonationMapper;
+    private final UserMapper userMapper;
+    private final ItemMapper itemMapper;
 
     @Transactional(readOnly = true)
     public PageResponse<ActivityResponse> searchForHomepage(String keyword, int page, int size) {
-        Page<Activity> activityPage = activityRepository.searchForHomepage(
-                normalize(keyword),
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<ActivityResponse> content = activityPage.getContent().stream().map(this::toResponse).toList();
-        return new PageResponse<>(content, activityPage.getNumber(), activityPage.getSize(),
-                activityPage.getTotalElements(), activityPage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = activityMapper.searchForHomepageCount(normalize(keyword));
+        List<Activity> activities = activityMapper.searchForHomepage(normalize(keyword), offset, safeSize);
+
+        List<ActivityResponse> content = activities.stream().map(this::toResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional(readOnly = true)
     public List<ActivityResponse> listTopActivities(int limit) {
         int safeLimit = Math.min(Math.max(limit, 1), 12);
         LocalDate today = LocalDate.now();
-        return activityRepository.findTopForHomepage(today, PageRequest.of(0, safeLimit)).stream()
+        return activityMapper.findTopForHomepage(today, safeLimit).stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public ActivityResponse getActivityDetail(Long activityId) {
-        Activity activity = activityRepository.findById(activityId)
-                .orElseThrow(() -> new ApiException("Activity not found"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
         return toResponse(activity);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ActivityResponse> searchForAdmin(
             Long teacherId, String keyword, LocalDate startDate, LocalDate endDate, int page, int size) {
-        Page<Activity> activityPage = activityRepository.searchForAdmin(
-                teacherId,
-                normalize(keyword),
-                startDate,
-                endDate,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<ActivityResponse> content = activityPage.getContent().stream().map(this::toResponse).toList();
-        return new PageResponse<>(content, activityPage.getNumber(), activityPage.getSize(),
-                activityPage.getTotalElements(), activityPage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = activityMapper.searchForAdminCount(teacherId, normalize(keyword), startDate, endDate);
+        List<Activity> activities = activityMapper.searchForAdmin(teacherId, normalize(keyword), startDate, endDate, offset, safeSize);
+
+        List<ActivityResponse> content = activities.stream().map(this::toResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional
@@ -85,7 +87,10 @@ public class ActivityService {
 
         Activity activity = new Activity();
         applyChanges(activity, request, teacher);
-        return toResponse(activityRepository.save(activity));
+        activityMapper.insert(activity);
+
+        saveActivityItems(activity.getActivityId(), resolveItems(request.getItemIds()));
+        return toResponse(activity);
     }
 
     @Transactional
@@ -98,84 +103,109 @@ public class ActivityService {
         activity.setActivityDescription(request.getActivityDescription().trim());
         activity.setStartDate(request.getStartDate());
         activity.setEndDate(request.getEndDate());
+        activity.setTeacherId(teacher.getUserId());
         activity.setTeacher(teacher);
         activity.setItems(new HashSet<>());
 
-        return toResponse(activityRepository.save(activity));
+        activityMapper.insert(activity);
+        return toResponse(activity);
     }
 
     @Transactional
     public ActivityResponse update(Long activityId, ActivityUpsertRequest request) {
         validateDateRange(request.getStartDate(), request.getEndDate());
-        Activity activity = activityRepository.findById(activityId)
-                .orElseThrow(() -> new ApiException("Activity not found"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
         User teacher = getTeacher(request.getTeacherId());
         applyChanges(activity, request, teacher);
-        return toResponse(activityRepository.save(activity));
+        activityMapper.update(activity);
+
+        activityMapper.deleteActivityItemByActivityId(activityId);
+        saveActivityItems(activityId, resolveItems(request.getItemIds()));
+        return toResponse(activity);
     }
 
     @Transactional
     public void delete(Long activityId) {
-        Activity activity = activityRepository.findById(activityId)
-                .orElseThrow(() -> new ApiException("Activity not found"));
-        activityRepository.delete(activity);
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
+        activityMapper.deleteActivityItemByActivityId(activityId);
+        activityMapper.deleteById(activityId);
     }
 
-        @Transactional(readOnly = true)
-        public List<ActivityResponse> listTeacherActivities(Long teacherUserId) {
+    @Transactional(readOnly = true)
+    public List<ActivityResponse> listTeacherActivities(Long teacherUserId) {
         User teacher = getTeacher(teacherUserId);
-        return activityRepository.findByTeacherUserIdOrderByCreatedAtDesc(teacher.getUserId()).stream()
-            .map(this::toResponse)
-            .toList();
-        }
+        return activityMapper.findByTeacherUserIdOrderByCreatedAtDesc(teacher.getUserId()).stream()
+                .map(this::toResponse)
+                .toList();
+    }
 
-        @Transactional
-        public ActivityDonationResponse submitDonation(
+    @Transactional
+    public ActivityDonationResponse submitDonation(
             Long activityId,
             Long studentUserId,
             ActivityDonationCreateRequest request) {
-        Activity activity = activityRepository.findById(activityId)
-            .orElseThrow(() -> new ApiException("Activity not found"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
 
-        User student = userRepository.findById(studentUserId)
-            .orElseThrow(() -> new ApiException("User not found"));
+        User student = userMapper.findById(studentUserId);
+        if (student == null) {
+            throw new ApiException("User not found");
+        }
         if (student.getUserRole() != UserRole.STUDENT) {
             throw new ApiException("Only students can submit activity donations");
         }
 
         ActivityDonation donation = new ActivityDonation();
+        donation.setActivityId(activityId);
         donation.setActivity(activity);
+        donation.setStudentUserId(studentUserId);
         donation.setStudent(student);
         donation.setDonationItemName(request.getDonationItemName().trim());
         donation.setDonationDescription(request.getDonationDescription().trim());
         donation.setContactInfo(normalize(request.getContactInfo()));
         donation.setDonationStatus(ActivityDonationStatus.SUBMITTED);
 
-        return toDonationResponse(activityDonationRepository.save(donation));
-        }
+        activityDonationMapper.insert(donation);
+        return toDonationResponse(donation);
+    }
 
     @Transactional(readOnly = true)
     public List<ActivityDonationResponse> listDonationsForTeacher(Long activityId, Long teacherUserId) {
-        Activity activity = activityRepository.findById(activityId)
-            .orElseThrow(() -> new ApiException("Activity not found"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
         if (!activity.getTeacher().getUserId().equals(teacherUserId)) {
             throw new ApiException("Only the activity teacher can view donation details");
         }
-        return activityDonationRepository.findByActivityActivityIdOrderBySubmittedAtDesc(activityId).stream()
-            .map(this::toDonationResponse)
-            .toList();
+        return activityDonationMapper.findByActivityActivityIdOrderBySubmittedAtDesc(activityId).stream()
+                .map(this::toDonationResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ActivityDonationResponse> listDonationsForStudent(Long activityId, Long studentUserId) {
-        activityRepository.findById(activityId).orElseThrow(() -> new ApiException("活动不存在"));
-        User student = userRepository.findById(studentUserId)
-                .orElseThrow(() -> new ApiException("用户不存在"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("活动不存在");
+        }
+        User student = userMapper.findById(studentUserId);
+        if (student == null) {
+            throw new ApiException("用户不存在");
+        }
         if (student.getUserRole() != UserRole.STUDENT) {
             throw new ApiException("仅学生可以查看自己的活动捐赠记录");
         }
 
-        return activityDonationRepository
+        return activityDonationMapper
                 .findByActivityActivityIdAndStudentUserIdOrderBySubmittedAtDesc(activityId, studentUserId)
                 .stream()
                 .map(this::toDonationResponse)
@@ -188,28 +218,37 @@ public class ActivityService {
             Long donationId,
             Long teacherUserId,
             ActivityDonationStatus status) {
-        Activity activity = activityRepository.findById(activityId)
-            .orElseThrow(() -> new ApiException("Activity not found"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
         if (!activity.getTeacher().getUserId().equals(teacherUserId)) {
             throw new ApiException("Only the activity teacher can update donation status");
         }
 
-        ActivityDonation donation = activityDonationRepository.findByDonationIdAndActivityActivityId(donationId, activityId)
-            .orElseThrow(() -> new ApiException("Activity donation not found"));
+        ActivityDonation donation = activityDonationMapper.findByDonationIdAndActivityActivityId(donationId, activityId);
+        if (donation == null) {
+            throw new ApiException("Activity donation not found");
+        }
         donation.setDonationStatus(status);
-        return toDonationResponse(activityDonationRepository.save(donation));
+        activityDonationMapper.update(donation);
+        return toDonationResponse(donation);
     }
 
     @Transactional
     public void deleteDonation(Long activityId, Long donationId, Long operatorUserId) {
-        Activity activity = activityRepository.findById(activityId)
-                .orElseThrow(() -> new ApiException("活动不存在"));
-        ActivityDonation donation = activityDonationRepository.findByDonationIdAndActivityActivityId(donationId, activityId)
-                .orElseThrow(() -> new ApiException("捐赠记录不存在"));
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("活动不存在");
+        }
+        ActivityDonation donation = activityDonationMapper.findByDonationIdAndActivityActivityId(donationId, activityId);
+        if (donation == null) {
+            throw new ApiException("捐赠记录不存在");
+        }
 
         boolean isActivityTeacher = activity.getTeacher().getUserId().equals(operatorUserId);
         if (isActivityTeacher) {
-            activityDonationRepository.delete(donation);
+            activityDonationMapper.deleteById(donationId);
             return;
         }
 
@@ -221,7 +260,7 @@ public class ActivityService {
             throw new ApiException("该捐赠记录已被老师处理，不能删除");
         }
 
-        activityDonationRepository.delete(donation);
+        activityDonationMapper.deleteById(donationId);
     }
 
     private void applyChanges(Activity activity, ActivityUpsertRequest request, User teacher) {
@@ -229,15 +268,22 @@ public class ActivityService {
         activity.setActivityDescription(request.getActivityDescription().trim());
         activity.setStartDate(request.getStartDate());
         activity.setEndDate(request.getEndDate());
+        activity.setTeacherId(teacher.getUserId());
         activity.setTeacher(teacher);
         activity.setItems(resolveItems(request.getItemIds()));
+    }
+
+    private void saveActivityItems(Long activityId, Set<Item> items) {
+        for (Item item : items) {
+            activityMapper.insertActivityItem(activityId, item.getItemId());
+        }
     }
 
     private Set<Item> resolveItems(List<Long> itemIds) {
         if (itemIds == null || itemIds.isEmpty()) {
             return new HashSet<>();
         }
-        List<Item> items = itemRepository.findAllById(itemIds);
+        List<Item> items = itemMapper.findAllById(itemIds);
         if (items.size() != itemIds.size()) {
             throw new ApiException("Some activity items do not exist");
         }
@@ -245,8 +291,10 @@ public class ActivityService {
     }
 
     private User getTeacher(Long teacherId) {
-        User teacher = userRepository.findById(teacherId)
-                .orElseThrow(() -> new ApiException("Teacher not found"));
+        User teacher = userMapper.findById(teacherId);
+        if (teacher == null) {
+            throw new ApiException("Teacher not found");
+        }
         if (teacher.getUserRole() != UserRole.TEACHER) {
             throw new ApiException("Assigned user is not a teacher");
         }
@@ -268,21 +316,28 @@ public class ActivityService {
     }
 
     private ActivityResponse toResponse(Activity activity) {
-        List<Long> itemIds = activity.getItems().stream()
-                .map(Item::getItemId)
-                .sorted()
-                .toList();
-        long donationCount = activityDonationRepository.countByActivityActivityId(activity.getActivityId());
+        List<Long> itemIds;
+        if (activity.getItems() != null && !activity.getItems().isEmpty()) {
+            itemIds = activity.getItems().stream()
+                    .map(Item::getItemId)
+                    .sorted()
+                    .toList();
+        } else {
+            itemIds = activityMapper.findItemIdsByActivityId(activity.getActivityId()).stream()
+                    .sorted()
+                    .toList();
+        }
+        long donationCount = activityDonationMapper.countByActivityActivityId(activity.getActivityId());
         return ActivityResponse.builder()
                 .activityId(activity.getActivityId())
                 .title(activity.getTitle())
                 .activityDescription(activity.getActivityDescription())
                 .startDate(activity.getStartDate())
                 .endDate(activity.getEndDate())
-                .teacherId(activity.getTeacher().getUserId())
-                .teacherName(activity.getTeacher().getFullName())
+                .teacherId(activity.getTeacher() != null ? activity.getTeacher().getUserId() : activity.getTeacherId())
+                .teacherName(activity.getTeacher() != null ? activity.getTeacher().getFullName() : null)
                 .itemIds(itemIds)
-            .donationCount(donationCount)
+                .donationCount(donationCount)
                 .createdAt(activity.getCreatedAt())
                 .updatedAt(activity.getUpdatedAt())
                 .build();
@@ -290,16 +345,16 @@ public class ActivityService {
 
     private ActivityDonationResponse toDonationResponse(ActivityDonation donation) {
         return ActivityDonationResponse.builder()
-            .donationId(donation.getDonationId())
-            .activityId(donation.getActivity().getActivityId())
-            .studentUserId(donation.getStudent().getUserId())
-            .studentName(donation.getStudent().getFullName())
-            .donationItemName(donation.getDonationItemName())
-            .donationDescription(donation.getDonationDescription())
-            .contactInfo(donation.getContactInfo())
-            .donationStatus(donation.getDonationStatus())
-            .submittedAt(donation.getSubmittedAt())
-            .updatedAt(donation.getUpdatedAt())
-            .build();
+                .donationId(donation.getDonationId())
+                .activityId(donation.getActivity() != null ? donation.getActivity().getActivityId() : donation.getActivityId())
+                .studentUserId(donation.getStudent() != null ? donation.getStudent().getUserId() : donation.getStudentUserId())
+                .studentName(donation.getStudent() != null ? donation.getStudent().getFullName() : null)
+                .donationItemName(donation.getDonationItemName())
+                .donationDescription(donation.getDonationDescription())
+                .contactInfo(donation.getContactInfo())
+                .donationStatus(donation.getDonationStatus())
+                .submittedAt(donation.getSubmittedAt())
+                .updatedAt(donation.getUpdatedAt())
+                .build();
     }
 }

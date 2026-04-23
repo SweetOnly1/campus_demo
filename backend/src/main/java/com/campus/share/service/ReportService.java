@@ -9,14 +9,12 @@ import com.campus.share.entity.ReportStatus;
 import com.campus.share.entity.User;
 import com.campus.share.entity.UserRole;
 import com.campus.share.exception.ApiException;
-import com.campus.share.repository.ItemRepository;
-import com.campus.share.repository.ReportRepository;
-import com.campus.share.repository.UserRepository;
+import com.campus.share.mapper.ItemMapper;
+import com.campus.share.mapper.ReportMapper;
+import com.campus.share.mapper.UserMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,54 +22,65 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReportService {
 
-    private final ReportRepository reportRepository;
-    private final UserRepository userRepository;
-    private final ItemRepository itemRepository;
+    private final ReportMapper reportMapper;
+    private final UserMapper userMapper;
+    private final ItemMapper itemMapper;
     private final NotificationService notificationService;
 
     @Transactional
     public ReportResponse create(Long reporterUserId, ReportCreateRequest request) {
         validateReportTarget(request.getReportedUserId(), request.getReportedItemId());
 
-        User reporter = userRepository.findById(reporterUserId)
-                .orElseThrow(() -> new ApiException("Reporter not found"));
-        User reportedUser = request.getReportedUserId() == null ? null : userRepository.findById(request.getReportedUserId())
-                .orElseThrow(() -> new ApiException("Reported user not found"));
-        Item reportedItem = request.getReportedItemId() == null ? null : itemRepository.findById(request.getReportedItemId())
-                .orElseThrow(() -> new ApiException("Reported item not found"));
+        User reporter = userMapper.findById(reporterUserId);
+        if (reporter == null) {
+            throw new ApiException("Reporter not found");
+        }
+        User reportedUser = request.getReportedUserId() == null ? null : userMapper.findById(request.getReportedUserId());
+        if (request.getReportedUserId() != null && reportedUser == null) {
+            throw new ApiException("Reported user not found");
+        }
+        Item reportedItem = request.getReportedItemId() == null ? null : itemMapper.findById(request.getReportedItemId());
+        if (request.getReportedItemId() != null && reportedItem == null) {
+            throw new ApiException("Reported item not found");
+        }
 
         Report report = new Report();
+        report.setReporterUserId(reporterUserId);
         report.setReporter(reporter);
+        report.setReportedUserId(request.getReportedUserId());
         report.setReportedUser(reportedUser);
+        report.setReportedItemId(request.getReportedItemId());
         report.setReportedItem(reportedItem);
         report.setReportReason(request.getReportReason().trim());
         report.setReportStatus(ReportStatus.UNRESOLVED);
         report.setResolutionNote(null);
         report.setResolvedAt(null);
 
-        Report saved = reportRepository.save(report);
-        notifyAdmins(saved);
-        return toResponse(saved);
+        reportMapper.insert(report);
+        notifyAdmins(report);
+        return toResponse(report);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ReportResponse> searchForAdmin(
             ReportStatus status, String keyword, LocalDateTime createdAfter, LocalDateTime createdBefore, int page, int size) {
-        Page<Report> reportPage = reportRepository.searchForAdmin(
-                status,
-                normalize(keyword),
-                createdAfter,
-                createdBefore,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50))
-        );
-        List<ReportResponse> content = reportPage.getContent().stream().map(this::toResponse).toList();
-        return new PageResponse<>(content, reportPage.getNumber(), reportPage.getSize(),
-                reportPage.getTotalElements(), reportPage.getTotalPages());
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page, 0) * safeSize;
+
+        long totalElements = reportMapper.searchForAdminCount(status, normalize(keyword), createdAfter, createdBefore);
+        List<Report> reports = reportMapper.searchForAdmin(status, normalize(keyword), createdAfter, createdBefore, offset, safeSize);
+
+        List<ReportResponse> content = reports.stream().map(this::toResponse).toList();
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+        return new PageResponse<>(content, Math.max(page, 0), safeSize, totalElements, totalPages);
     }
 
     @Transactional
     public ReportResponse resolve(Long reportId, String resolutionNote, Integer deductPoints) {
-        Report report = reportRepository.findById(reportId).orElseThrow(() -> new ApiException("Report not found"));
+        Report report = reportMapper.findById(reportId);
+        if (report == null) {
+            throw new ApiException("Report not found");
+        }
         if (report.getReportStatus() == ReportStatus.RESOLVED) {
             throw new ApiException("Report already resolved");
         }
@@ -82,7 +91,7 @@ public class ReportService {
             int currentScore = penalizedUser.getReputationScore() == null ? 100 : penalizedUser.getReputationScore();
             int nextScore = Math.max(0, currentScore - penalty);
             penalizedUser.setReputationScore(nextScore);
-            userRepository.save(penalizedUser);
+            userMapper.update(penalizedUser);
 
             String penaltyContent = "你被举报的内容已由管理员处理，信誉分扣除 " + penalty + " 分，当前信誉分：" + nextScore;
             Long relatedItemId = report.getReportedItem() == null ? null : report.getReportedItem().getItemId();
@@ -98,7 +107,7 @@ public class ReportService {
         report.setReportStatus(ReportStatus.RESOLVED);
         report.setResolutionNote(normalize(resolutionNote));
         report.setResolvedAt(LocalDateTime.now());
-        Report saved = reportRepository.save(report);
+        reportMapper.update(report);
 
         notificationService.createNotification(
                 report.getReporter().getUserId(),
@@ -107,13 +116,16 @@ public class ReportService {
                 report.getReportedItem() == null ? null : report.getReportedItem().getItemId(),
                 null
         );
-        return toResponse(saved);
+        return toResponse(report);
     }
 
     @Transactional
     public void delete(Long reportId) {
-        Report report = reportRepository.findById(reportId).orElseThrow(() -> new ApiException("Report not found"));
-        reportRepository.delete(report);
+        Report report = reportMapper.findById(reportId);
+        if (report == null) {
+            throw new ApiException("Report not found");
+        }
+        reportMapper.deleteById(reportId);
     }
 
     private void validateReportTarget(Long reportedUserId, Long reportedItemId) {
@@ -156,7 +168,7 @@ public class ReportService {
         String content = report.getReporter().getFullName() + " 提交了新举报，目标" + target;
         Long relatedItemId = report.getReportedItem() == null ? null : report.getReportedItem().getItemId();
 
-        userRepository.findByUserRoleAndEnabledTrue(UserRole.ADMIN).forEach(admin -> {
+        userMapper.findByUserRoleAndEnabledTrue(UserRole.ADMIN).forEach(admin -> {
             notificationService.createNotification(
                     admin.getUserId(),
                     "新的举报待处理",

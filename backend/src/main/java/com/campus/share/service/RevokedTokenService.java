@@ -1,7 +1,7 @@
 package com.campus.share.service;
 
 import com.campus.share.entity.RevokedToken;
-import com.campus.share.repository.RevokedTokenRepository;
+import com.campus.share.mapper.RevokedTokenMapper;
 import com.campus.share.security.JwtService;
 import io.jsonwebtoken.JwtException;
 import java.time.LocalDateTime;
@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RevokedTokenService {
 
-    private final RevokedTokenRepository revokedTokenRepository;
+    private final RevokedTokenMapper revokedTokenMapper;
     private final JwtService jwtService;
 
     @Transactional(readOnly = true)
@@ -22,14 +22,14 @@ public class RevokedTokenService {
         if (tokenJti == null || tokenJti.isBlank()) {
             return false;
         }
-        return revokedTokenRepository.existsByTokenJti(tokenJti);
+        return revokedTokenMapper.existsByTokenJti(tokenJti);
     }
 
     @Transactional
     public void revoke(String token, Long userId) {
         try {
             String tokenJti = jwtService.extractJti(token);
-            if (tokenJti == null || tokenJti.isBlank() || revokedTokenRepository.existsByTokenJti(tokenJti)) {
+            if (tokenJti == null || tokenJti.isBlank() || revokedTokenMapper.existsByTokenJti(tokenJti)) {
                 return;
             }
 
@@ -39,15 +39,14 @@ public class RevokedTokenService {
             revokedToken.setTokenExpiresAt(LocalDateTime.ofInstant(
                     jwtService.extractExpiration(token).toInstant(),
                     ZoneId.systemDefault()));
-            revokedTokenRepository.save(revokedToken);
+            revokedTokenMapper.insert(revokedToken);
             cleanupExpired();
         } catch (JwtException ignored) {
-            // ignore invalid token during logout for idempotency
         }
     }
 
     @Transactional
     public void cleanupExpired() {
-        revokedTokenRepository.deleteByTokenExpiresAtBefore(LocalDateTime.now().minusMinutes(1));
+        revokedTokenMapper.deleteByTokenExpiresAtBefore(LocalDateTime.now().minusMinutes(1));
     }
 }
