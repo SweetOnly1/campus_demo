@@ -217,7 +217,15 @@
               <tbody>
                 <tr v-for="target in items" :key="target.itemId">
                   <td>{{ target.itemId }}</td>
-                  <td>{{ target.itemName }}</td>
+                  <td class="d-flex align-center ga-2">
+                    <v-avatar v-if="target.imageUrl" size="36" rounded="sm" class="flex-shrink-0">
+                      <v-img :src="resolvedImage(target.imageUrl)" cover />
+                    </v-avatar>
+                    <v-avatar v-else size="36" rounded="sm" color="grey-lighten-3" class="flex-shrink-0">
+                      <v-icon icon="mdi-image-off-outline" size="18" color="grey" />
+                    </v-avatar>
+                    {{ target.itemName }}
+                  </td>
                   <td>{{ target.donorName }}</td>
                   <td>{{ formatApprovalStatus(target.approvalStatus) }}</td>
                   <td>{{ formatItemStatus(target.itemStatus) }}</td>
@@ -1393,6 +1401,12 @@ function formatItemStatus(status) {
     OFF_SHELF: "已下架"
   };
   return map[status] || status || "-";
+}
+
+function resolvedImage(url) {
+  if (!url) return "https://placehold.co/120x120/E8EEF7/4B5A73?text=%E6%9A%82%E6%97%A0%E5%9B%BE%E7%89%87";
+  if (url.startsWith("http")) return url;
+  return `http://localhost:8080${url}`;
 }
 
 function formatApprovalStatus(status) {
