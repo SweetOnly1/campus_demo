@@ -202,8 +202,24 @@
             </v-row>
             <v-alert v-else type="info" variant="tonal" text="当前筛选条件下暂无物品。" />
 
-            <div class="d-flex justify-center mt-6">
-              <v-pagination :model-value="page" :length="totalPages" @update:model-value="changePage" />
+            <div class="d-flex justify-center align-center mt-6 ga-3">
+              <v-pagination :model-value="page" :length="totalPages" :total-visible="5" @update:model-value="changePage" />
+              <div class="d-flex align-center ga-2">
+                <span class="text-body-2 text-medium-emphasis">跳至</span>
+                <v-text-field
+                  v-model="jumpPage"
+                  type="number"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  style="width: 60px"
+                  min="1"
+                  :max="totalPages"
+                  @keydown.enter="handleJumpPage"
+                />
+                <span class="text-body-2 text-medium-emphasis">页</span>
+                <v-btn size="small" variant="tonal" color="primary" @click="handleJumpPage">跳转</v-btn>
+              </div>
             </div>
           </v-window-item>
 
@@ -368,6 +384,7 @@ const activityDialog = ref(false);
 const publishingActivity = ref(false);
 const activityFormRef = ref(null);
 const itemsGridRef = ref(null);
+const jumpPage = ref(null);
 const activityForm = reactive({
   title: "",
   activityDescription: "",
@@ -479,6 +496,14 @@ function resetFilters() {
 async function changePage(pageNo) {
   store.commit("setPage", pageNo);
   await store.dispatch("fetchItems");
+}
+
+function handleJumpPage() {
+  const target = parseInt(jumpPage.value, 10);
+  if (!isNaN(target) && target >= 1 && target <= totalPages.value) {
+    changePage(target);
+    jumpPage.value = null;
+  }
 }
 
 function openApplyDialog(item) {

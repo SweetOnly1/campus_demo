@@ -12,7 +12,7 @@ export default createStore({
     availableTotalElements: 0,
     availableTotalPages: 1,
     page: 1,
-    size: 9,
+    size: 6,
     filters: {
       keyword: "",
       category: "",
