@@ -116,18 +116,14 @@
               <v-card-text>
                 <v-row dense align="center">
                   <v-col cols="12" md="2">
-                    <v-autocomplete
+                    <v-text-field
                       v-model="filters.keyword"
-                      :items="itemNameOptions"
-                      :search="itemNameSearch"
-                      @update:search="onItemNameSearch"
                       label="物品名称"
                       variant="outlined"
                       density="comfortable"
                       hide-details
                       clearable
-                      no-filter
-                      placeholder="输入关键词搜索"
+                      placeholder="输入关键词模糊搜索"
                     />
                   </v-col>
                   <v-col cols="12" md="1">
