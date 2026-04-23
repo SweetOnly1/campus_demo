@@ -275,4 +275,12 @@ public class ItemService {
                 .createdAt(item.getCreatedAt())
                 .build();
     }
+
+    public List<String> listCategories() {
+        return itemMapper.findDistinctCategories();
+    }
+
+    public List<String> searchItemNames(String keyword) {
+        return itemMapper.findDistinctItemNames(keyword);
+    }
 }

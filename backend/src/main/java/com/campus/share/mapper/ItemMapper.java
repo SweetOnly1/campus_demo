@@ -59,6 +59,10 @@ public interface ItemMapper {
 
     List<Item> findAllById(@Param("itemIds") List<Long> itemIds);
 
+    List<String> findDistinctCategories();
+
+    List<String> findDistinctItemNames(@Param("keyword") String keyword);
+
     void insert(Item item);
 
     void update(Item item);

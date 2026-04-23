@@ -158,4 +158,19 @@
         DELETE FROM items WHERE item_id = #{itemId}
     </delete>
 
+    <select id="findDistinctCategories" resultType="string">
+        SELECT DISTINCT category FROM items WHERE category IS NOT NULL ORDER BY category
+    </select>
+
+    <select id="findDistinctItemNames" resultType="string">
+        SELECT DISTINCT item_name FROM items
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND LOWER(item_name) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY item_name
+        LIMIT 20
+    </select>
+
 </mapper>

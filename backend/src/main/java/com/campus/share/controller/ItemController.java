@@ -63,6 +63,16 @@ public class ItemController {
         return itemService.getPublicById(itemId);
     }
 
+    @GetMapping("/categories")
+    public List<String> listCategories() {
+        return itemService.listCategories();
+    }
+
+    @GetMapping("/names")
+    public List<String> searchItemNames(@RequestParam(required = false) String keyword) {
+        return itemService.searchItemNames(keyword);
+    }
+
     @GetMapping("/mine")
     @PreAuthorize("hasAnyRole('STUDENT','TEACHER','ADMIN')")
     public List<ItemResponse> listMine(Authentication authentication) {

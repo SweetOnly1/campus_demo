@@ -116,18 +116,24 @@
               <v-card-text>
                 <v-row dense align="center">
                   <v-col cols="12" md="2">
-                    <v-text-field
+                    <v-autocomplete
                       v-model="filters.keyword"
-                      label="关键词"
+                      :items="itemNameOptions"
+                      :search="itemNameSearch"
+                      @update:search="onItemNameSearch"
+                      label="物品名称"
                       variant="outlined"
                       density="comfortable"
                       hide-details
+                      clearable
+                      no-filter
+                      placeholder="输入关键词搜索"
                     />
                   </v-col>
                   <v-col cols="12" md="1">
                     <v-select
                       v-model="filters.category"
-                      :items="categoryOptions"
+                      :items="dbCategoryOptions"
                       label="分类"
                       clearable
                       variant="outlined"
@@ -369,6 +375,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useStore } from "vuex";
 import ItemCard from "../components/ItemCard.vue";
+import client from "../api/client";
 
 const store = useStore();
 const router = useRouter();
@@ -382,6 +389,10 @@ const publishingActivity = ref(false);
 const activityFormRef = ref(null);
 const itemsGridRef = ref(null);
 const jumpPage = ref(null);
+const itemNameOptions = ref([]);
+const itemNameSearch = ref(null);
+const dbCategoryOptions = ref([]);
+let itemNameTimer = null;
 const activityForm = reactive({
   title: "",
   activityDescription: "",
@@ -433,6 +444,8 @@ onMounted(async () => {
   await store.dispatch("fetchInboxApplications");
   await store.dispatch("fetchNotifications");
   await store.dispatch("connectChat");
+  loadDbCategories();
+  loadItemNames("");
 });
 
 watch(tab, async (current) => {
@@ -567,6 +580,32 @@ function scrollToItems() {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, 100);
+}
+
+async function loadDbCategories() {
+  try {
+    const { data } = await client.get("/items/categories");
+    dbCategoryOptions.value = data || [];
+  } catch {
+    dbCategoryOptions.value = [];
+  }
+}
+
+async function loadItemNames(keyword) {
+  try {
+    const { data } = await client.get("/items/names", { params: { keyword: keyword || null } });
+    itemNameOptions.value = data || [];
+  } catch {
+    itemNameOptions.value = [];
+  }
+}
+
+function onItemNameSearch(val) {
+  itemNameSearch.value = val;
+  clearTimeout(itemNameTimer);
+  itemNameTimer = setTimeout(() => {
+    loadItemNames(val || "");
+  }, 300);
 }
 
 function formatClaimStatus(status) {

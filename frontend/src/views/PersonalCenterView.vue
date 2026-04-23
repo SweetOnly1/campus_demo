@@ -174,7 +174,7 @@
             <v-text-field v-model="itemForm.itemName" label="物品名称" variant="outlined" />
           </v-col>
           <v-col cols="12" md="6">
-            <v-text-field v-model="itemForm.category" label="分类" variant="outlined" />
+            <v-select v-model="itemForm.category" :items="dbCategoryOptions" label="分类" variant="outlined" />
           </v-col>
           <v-col cols="12">
             <v-text-field v-model="itemForm.pickupLocation" label="取件地点" variant="outlined" />
@@ -210,7 +210,7 @@
             <v-text-field v-model="publishForm.itemName" label="物品名称" variant="outlined" />
           </v-col>
           <v-col cols="12" md="6">
-            <v-text-field v-model="publishForm.category" label="分类" variant="outlined" />
+            <v-select v-model="publishForm.category" :items="dbCategoryOptions" label="分类" variant="outlined" />
           </v-col>
           <v-col cols="12">
             <v-text-field v-model="publishForm.pickupLocation" label="取件地点" variant="outlined" />
@@ -243,6 +243,7 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useStore } from "vuex";
+import client from "../api/client";
 
 const store = useStore();
 const router = useRouter();
@@ -251,6 +252,7 @@ const editDialog = ref(false);
 const publishDialog = ref(false);
 const publishing = ref(false);
 const editingItemId = ref(null);
+const dbCategoryOptions = ref([]);
 const showCurrentPassword = ref(false);
 const showNewPassword = ref(false);
 const showConfirmPassword = ref(false);
@@ -289,6 +291,7 @@ onMounted(async () => {
   await store.dispatch("fetchMyProfile");
   await refreshMine();
   await store.dispatch("fetchMyApplications");
+  loadDbCategories();
 });
 
 watch(
@@ -298,6 +301,15 @@ watch(
   },
   { immediate: true }
 );
+
+async function loadDbCategories() {
+  try {
+    const { data } = await client.get("/items/categories");
+    dbCategoryOptions.value = data || [];
+  } catch {
+    dbCategoryOptions.value = [];
+  }
+}
 
 function goDashboard() {
   router.push("/");
