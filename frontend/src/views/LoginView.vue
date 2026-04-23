@@ -157,6 +157,19 @@
                 :rules="[requiredRule('请输入密码'), passwordRule]"
               />
 
+              <v-text-field
+                v-model="registerForm.confirmPassword"
+                label="确认密码"
+                placeholder="请再次输入密码"
+                :type="showConfirmPassword ? 'text' : 'password'"
+                prepend-inner-icon="mdi-lock-check-outline"
+                :append-inner-icon="showConfirmPassword ? 'mdi-eye-off' : 'mdi-eye'"
+                @click:append-inner="showConfirmPassword = !showConfirmPassword"
+                variant="outlined"
+                density="comfortable"
+                :rules="[requiredRule('请确认密码'), confirmPasswordRule]"
+              />
+
               <v-textarea
                 v-model="registerForm.verificationInfo"
                 label="校内身份验证信息"
@@ -221,6 +234,7 @@ const loginValid = ref(false);
 const registerValid = ref(false);
 const showLoginPassword = ref(false);
 const showRegisterPassword = ref(false);
+const showConfirmPassword = ref(false);
 const loading = computed(() => store.state.loading);
 const loginError = ref("");
 const registerSuccessTip = ref("");
@@ -236,6 +250,7 @@ const registerForm = reactive({
   fullName: "",
   role: "STUDENT",
   password: "",
+  confirmPassword: "",
   verificationInfo: ""
 });
 
@@ -252,6 +267,7 @@ const phoneRule = (value) => {
   return /^1\d{10}$/.test(value) || "手机号格式不正确";
 };
 const passwordRule = (value) => String(value || "").length >= 6 || "密码至少6位";
+const confirmPasswordRule = (value) => String(value || "") === registerForm.password || "两次密码不一致";
 
 async function onLogin() {
   loginError.value = "";
@@ -296,6 +312,7 @@ async function onRegister() {
     registerForm.fullName = "";
     registerForm.role = "STUDENT";
     registerForm.password = "";
+    registerForm.confirmPassword = "";
     registerForm.verificationInfo = "";
     registerSuccessTip.value = "注册已提交，等待管理员审核通过后可登录";
     router.replace("/login");
