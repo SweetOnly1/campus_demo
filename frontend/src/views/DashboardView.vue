@@ -114,8 +114,8 @@
                 搜索与筛选
               </v-card-title>
               <v-card-text>
-                <v-row dense>
-                  <v-col cols="12" md="4">
+                <v-row dense align="center">
+                  <v-col cols="12" md="2">
                     <v-text-field
                       v-model="filters.keyword"
                       label="关键词"
@@ -124,7 +124,7 @@
                       hide-details
                     />
                   </v-col>
-                  <v-col cols="12" md="2">
+                  <v-col cols="12" md="1">
                     <v-select
                       v-model="filters.category"
                       :items="categoryOptions"
@@ -167,7 +167,7 @@
                       hide-details
                     />
                   </v-col>
-                  <v-col cols="12" md="2">
+                  <v-col cols="12" md="1">
                     <v-select
                       v-model="sort.direction"
                       :items="sortDirectionOptions"
@@ -178,9 +178,6 @@
                       density="comfortable"
                       hide-details
                     />
-                  </v-col>
-                  <v-col cols="12" md="10" class="d-flex align-center text-caption text-medium-emphasis">
-                    当前页展示 {{ availableItems.length }} 条数据
                   </v-col>
                   <v-col cols="12" md="2" class="d-flex justify-end ga-2">
                     <v-btn color="primary" @click="applyFilters">应用</v-btn>
