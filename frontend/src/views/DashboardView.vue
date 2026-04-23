@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="dashboard-page">
     <v-layout>
     <v-app-bar class="dashboard-topbar" color="surface" border="b" density="comfortable" elevation="0">
@@ -44,7 +44,7 @@
             </v-col>
             <v-col cols="12" md="4" class="d-flex justify-md-end">
               <div class="d-flex ga-2 align-center flex-wrap justify-md-end">
-                <v-chip color="primary" variant="tonal" size="large" class="total-chip">共 {{ totalElements }} 件最新物品</v-chip>
+                <v-chip color="primary" variant="tonal" size="large" class="total-chip clickable-chip" @click="scrollToItems">共 {{ totalElements }} 件最新物品</v-chip>
                 <v-btn
                   color="primary"
                   variant="flat"
@@ -190,7 +190,7 @@
               </v-card-text>
             </v-card>
 
-            <v-row v-if="availableItems.length" class="items-grid">
+            <v-row v-if="availableItems.length" ref="itemsGridRef" class="items-grid">
               <v-col v-for="item in availableItems" :key="item.itemId" cols="12" sm="6" lg="4">
                 <ItemCard
                   :item="item"
@@ -367,6 +367,7 @@ const applyNote = ref("");
 const activityDialog = ref(false);
 const publishingActivity = ref(false);
 const activityFormRef = ref(null);
+const itemsGridRef = ref(null);
 const activityForm = reactive({
   title: "",
   activityDescription: "",
@@ -536,6 +537,16 @@ function goToDetail(item) {
   router.push(`/items/${item.itemId}`);
 }
 
+function scrollToItems() {
+  tab.value = "hall";
+  setTimeout(() => {
+    const el = itemsGridRef.value?.$el || itemsGridRef.value;
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, 100);
+}
+
 function formatClaimStatus(status) {
   const map = {
     PENDING: "待处理",
@@ -651,6 +662,16 @@ function formatClaimStatus(status) {
 
 .total-chip {
   font-weight: 700;
+}
+
+.clickable-chip {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.clickable-chip:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.25);
 }
 
 .publish-btn {
