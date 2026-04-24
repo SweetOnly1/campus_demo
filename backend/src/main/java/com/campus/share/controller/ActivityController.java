@@ -8,10 +8,16 @@ import com.campus.share.dto.ActivityResponse;
 import com.campus.share.dto.PageResponse;
 import com.campus.share.security.AuthContext;
 import com.campus.share.service.ActivityService;
+import com.campus.share.service.ExportService;
 import jakarta.validation.Valid;
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ActivityController {
 
     private final ActivityService activityService;
+    private final ExportService exportService;
 
     @GetMapping
     public PageResponse<ActivityResponse> list(
@@ -95,5 +102,21 @@ public class ActivityController {
             @PathVariable Long donationId,
             Authentication authentication) {
         activityService.deleteDonation(activityId, donationId, AuthContext.currentUserId(authentication));
+    }
+
+    @PutMapping("/{activityId}/donations/bulk-accept")
+    public Map<String, Object> bulkAcceptDonations(@PathVariable Long activityId, Authentication authentication) {
+        int count = activityService.bulkAcceptDonations(activityId, AuthContext.currentUserId(authentication));
+        return Map.of("acceptedCount", count);
+    }
+
+    @GetMapping("/{activityId}/donations/export")
+    public ResponseEntity<byte[]> exportDonations(@PathVariable Long activityId, Authentication authentication) throws IOException {
+        activityService.listDonationsForTeacher(activityId, AuthContext.currentUserId(authentication));
+        byte[] data = exportService.exportActivityDonations(activityId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", "activity-" + activityId + "-donations.xlsx");
+        return new ResponseEntity<>(data, headers, HttpStatus.OK);
     }
 }

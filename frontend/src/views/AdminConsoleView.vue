@@ -81,6 +81,7 @@
                 @keydown.enter="fetchUsers(0)"
               />
               <v-btn color="primary" :loading="usersLoading" @click="fetchUsers(0)">查询</v-btn>
+              <v-btn color="success" prepend-icon="mdi-microsoft-excel" @click="exportData('users')">导出</v-btn>
             </div>
           </div>
 
@@ -198,6 +199,7 @@
               />
               <v-btn color="primary" :loading="itemsLoading" @click="fetchItems(0)">查询</v-btn>
               <v-btn color="success" prepend-icon="mdi-check-all" @click="bulkApproveItems">一键全部通过</v-btn>
+              <v-btn color="success" prepend-icon="mdi-microsoft-excel" @click="exportData('items')">导出</v-btn>
               <v-btn color="secondary" prepend-icon="mdi-plus" @click="openItemCreateDialog">新增物品</v-btn>
             </div>
           </div>
@@ -423,6 +425,7 @@
                 @update:model-value="fetchReports(0)"
               />
               <v-btn color="primary" :loading="reportsLoading" @click="fetchReports(0)">查询</v-btn>
+              <v-btn color="success" prepend-icon="mdi-microsoft-excel" @click="exportData('reports')">导出</v-btn>
             </div>
           </div>
 
@@ -1279,6 +1282,26 @@ async function bulkApproveItems() {
     await fetchItems(itemPage.value.page);
   } catch (error) {
     toast(error?.response?.data?.message || "批量审核失败", "error");
+  }
+}
+
+async function exportData(type) {
+  try {
+    const { data } = await client.get(`/admin/export/${type}`, {
+      ...authConfig(),
+      responseType: "blob"
+    });
+    const url = window.URL.createObjectURL(new Blob([data]));
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `${type}.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    toast("导出成功");
+  } catch (error) {
+    toast(error?.response?.data?.message || "导出失败", "error");
   }
 }
 

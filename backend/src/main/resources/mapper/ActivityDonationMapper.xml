@@ -85,4 +85,9 @@
         DELETE FROM activity_donations WHERE donation_id = #{donationId}
     </delete>
 
+    <update id="bulkAcceptByActivityId">
+        UPDATE activity_donations SET donation_status = 'ACCEPTED'
+        WHERE activity_id = #{activityId} AND donation_status = 'SUBMITTED'
+    </update>
+
 </mapper>

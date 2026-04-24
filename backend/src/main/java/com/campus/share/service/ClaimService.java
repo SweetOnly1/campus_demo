@@ -173,6 +173,41 @@ public class ClaimService {
         return toResponse(claim);
     }
 
+    @Transactional
+    public ClaimResponse cancel(Long claimId, Long requesterId) {
+        Claim claim = claimMapper.findById(claimId);
+        if (claim == null) {
+            throw new ApiException("Claim not found");
+        }
+        if (!claim.getRequester().getUserId().equals(requesterId)) {
+            throw new ApiException("Only requester can cancel this claim");
+        }
+        if (claim.getClaimStatus() != ClaimStatus.PENDING) {
+            throw new ApiException("Only pending claims can be canceled");
+        }
+
+        claim.setClaimStatus(ClaimStatus.CANCELED);
+        claimMapper.update(claim);
+
+        boolean hasPending = !claimMapper.findByItemItemIdAndClaimStatus(
+                claim.getItem().getItemId(), ClaimStatus.PENDING).isEmpty();
+        if (!hasPending) {
+            Item item = claim.getItem();
+            item.setItemStatus(ItemStatus.AVAILABLE);
+            itemService.save(item);
+        }
+
+        notificationService.createNotification(
+                claim.getItem().getDonor().getUserId(),
+                "申请已取消",
+                claim.getRequester().getFullName() + " 取消了对物品 " + claim.getItem().getItemName() + " 的申请",
+                claim.getItem().getItemId(),
+                claim.getClaimId()
+        );
+
+        return toResponse(claim);
+    }
+
     @Transactional(readOnly = true)
     public List<ClaimResponse> listItemApplications(Long itemId, Long currentUserId, boolean isAdmin) {
         Item item = itemService.findById(itemId);

@@ -240,6 +240,7 @@
                     <th>发布者</th>
                     <th>备注</th>
                     <th>状态</th>
+                    <th>操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -256,6 +257,17 @@
                     <td>{{ app.donorName }}</td>
                     <td>{{ app.requestNote || "-" }}</td>
                     <td>{{ formatClaimStatus(app.claimStatus) }}</td>
+                    <td>
+                      <v-btn
+                        size="small"
+                        color="warning"
+                        variant="text"
+                        :disabled="app.claimStatus !== 'PENDING'"
+                        @click="cancelApply(app.claimId)"
+                      >
+                        取消
+                      </v-btn>
+                    </td>
                   </tr>
                 </tbody>
               </v-table>
@@ -276,7 +288,15 @@
                 </thead>
                 <tbody>
                   <tr v-for="app in inboxApplications" :key="app.claimId">
-                    <td>{{ app.itemName }}</td>
+                    <td class="d-flex align-center ga-2">
+                      <v-avatar v-if="app.imageUrl" size="36" rounded="sm" class="flex-shrink-0">
+                        <v-img :src="resolvedImage(app.imageUrl)" cover />
+                      </v-avatar>
+                      <v-avatar v-else size="36" rounded="sm" color="grey-lighten-3" class="flex-shrink-0">
+                        <v-icon icon="mdi-image-off-outline" size="18" color="grey" />
+                      </v-avatar>
+                      {{ app.itemName }}
+                    </td>
                     <td>{{ app.requesterName }}</td>
                     <td>{{ app.requestNote || "-" }}</td>
                     <td>{{ formatClaimStatus(app.claimStatus) }}</td>
@@ -570,6 +590,11 @@ async function approve(applicationId) {
 
 async function reject(applicationId) {
   await store.dispatch("rejectApplication", { applicationId });
+}
+
+async function cancelApply(claimId) {
+  if (!window.confirm("确认取消该申请吗？")) return;
+  await store.dispatch("cancelApplication", { applicationId: claimId });
 }
 
 function goToDetail(item) {

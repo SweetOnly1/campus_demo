@@ -60,4 +60,9 @@ public class ApplicationController {
     public ClaimResponse reject(@PathVariable("applicationId") Long applicationId, Authentication authentication) {
         return claimService.reject(applicationId, AuthContext.currentUserId(authentication));
     }
+
+    @PutMapping("/{applicationId}/cancel")
+    public ClaimResponse cancel(@PathVariable("applicationId") Long applicationId, Authentication authentication) {
+        return claimService.cancel(applicationId, AuthContext.currentUserId(authentication));
+    }
 }

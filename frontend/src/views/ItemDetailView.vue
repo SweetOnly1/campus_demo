@@ -82,23 +82,26 @@
       </v-col>
     </v-row>
 
-    <v-card v-if="isOwner && itemApplications.length" rounded="lg" elevation="2" class="mt-5">
-      <v-card-title class="text-subtitle-1 font-weight-bold">申请处理</v-card-title>
+    <v-card v-if="isOwner || isAdmin" rounded="lg" elevation="2" class="mt-5">
+      <v-card-title class="text-subtitle-1 font-weight-bold">申请列表</v-card-title>
       <v-table density="comfortable">
         <thead>
           <tr>
             <th>申请人</th>
             <th>备注</th>
             <th>状态</th>
-            <th>操作</th>
+            <th v-if="isOwner">操作</th>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="itemApplications.length === 0">
+            <td :colspan="isOwner ? 4 : 3" class="text-center text-medium-emphasis">暂无申请</td>
+          </tr>
           <tr v-for="app in itemApplications" :key="app.claimId">
             <td>{{ app.requesterName }}</td>
             <td>{{ app.requestNote || "-" }}</td>
             <td>{{ formatClaimStatus(app.claimStatus) }}</td>
-            <td>
+            <td v-if="isOwner">
               <v-btn
                 size="small"
                 color="secondary"
@@ -187,6 +190,7 @@ const itemDetail = computed(() => store.state.itemDetail);
 const itemMessages = computed(() => store.state.itemMessages);
 const itemApplications = computed(() => store.state.itemApplications);
 const isOwner = computed(() => store.getters.isCurrentUserItemOwner);
+const isAdmin = computed(() => user.value?.role === "ADMIN");
 const myApplication = computed(() => store.getters.myApplicationForCurrentItem);
 
 const canApply = computed(() => {
@@ -208,7 +212,7 @@ onMounted(async () => {
   await store.dispatch("fetchItemDetail", itemId);
   await store.dispatch("fetchItemMessages", itemId);
   await store.dispatch("fetchMyApplications");
-  if (isOwner.value) {
+  if (isOwner.value || isAdmin.value) {
     await store.dispatch("fetchItemApplications", itemId);
   }
 });

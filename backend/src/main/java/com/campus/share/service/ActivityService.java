@@ -236,6 +236,18 @@ public class ActivityService {
     }
 
     @Transactional
+    public int bulkAcceptDonations(Long activityId, Long teacherUserId) {
+        Activity activity = activityMapper.findById(activityId);
+        if (activity == null) {
+            throw new ApiException("Activity not found");
+        }
+        if (!activity.getTeacher().getUserId().equals(teacherUserId)) {
+            throw new ApiException("Only the activity teacher can accept donations");
+        }
+        return activityDonationMapper.bulkAcceptByActivityId(activityId);
+    }
+
+    @Transactional
     public void deleteDonation(Long activityId, Long donationId, Long operatorUserId) {
         Activity activity = activityMapper.findById(activityId);
         if (activity == null) {

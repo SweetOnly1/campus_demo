@@ -526,6 +526,12 @@ export default createStore({
       }
       await dispatch("fetchInboxApplications");
     },
+    async cancelApplication({ dispatch, state, commit }, { applicationId }) {
+      await client.put(`/applications/${applicationId}/cancel`, null, { headers: authHeaders(state) });
+      commit("setMessage", { text: "申请已取消", type: "success" });
+      await dispatch("fetchMyApplications");
+      await dispatch("fetchInboxApplications");
+    },
     async fetchItemMessages({ commit, state }, itemId) {
       const { data } = await client.get(`/items/${itemId}/messages`, { headers: authHeaders(state) });
       commit("setItemMessages", data);
@@ -645,6 +651,19 @@ export default createStore({
         );
         commit("setMessage", { text: "活动捐赠状态已更新", type: "success" });
         await dispatch("fetchActivityDonations", payload.activityId);
+      } catch (error) {
+        commit("setMessage", { text: readError(error), type: "error" });
+        throw error;
+      }
+    },
+    async bulkAcceptActivityDonations({ commit, state }, activityId) {
+      try {
+        const { data } = await client.put(
+          `/activities/${activityId}/donations/bulk-accept`,
+          null,
+          { headers: authHeaders(state) }
+        );
+        commit("setMessage", { text: `已接受 ${data.acceptedCount} 条捐赠申请`, type: "success" });
       } catch (error) {
         commit("setMessage", { text: readError(error), type: "error" });
         throw error;

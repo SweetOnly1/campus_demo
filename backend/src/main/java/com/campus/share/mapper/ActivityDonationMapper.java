@@ -25,4 +25,6 @@ public interface ActivityDonationMapper {
     void update(ActivityDonation donation);
 
     void deleteById(@Param("donationId") Long donationId);
+
+    int bulkAcceptByActivityId(@Param("activityId") Long activityId);
 }

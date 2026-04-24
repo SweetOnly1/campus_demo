@@ -22,8 +22,10 @@ import com.campus.share.entity.UserRole;
 import com.campus.share.security.AuthContext;
 import com.campus.share.service.ActivityService;
 import com.campus.share.service.AdminService;
+import com.campus.share.service.ExportService;
 import com.campus.share.service.ReportService;
 import jakarta.validation.Valid;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -55,6 +59,7 @@ public class AdminController {
     private final AdminService adminService;
     private final ReportService reportService;
     private final ActivityService activityService;
+    private final ExportService exportService;
 
     @GetMapping("/users")
     public PageResponse<AdminUserResponse> searchUsers(
@@ -261,5 +266,32 @@ public class AdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteActivity(@PathVariable Long activityId) {
         activityService.delete(activityId);
+    }
+
+    @GetMapping("/export/users")
+    public ResponseEntity<byte[]> exportUsers() throws IOException {
+        byte[] data = exportService.exportUsers();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", "users.xlsx");
+        return new ResponseEntity<>(data, headers, HttpStatus.OK);
+    }
+
+    @GetMapping("/export/items")
+    public ResponseEntity<byte[]> exportItems() throws IOException {
+        byte[] data = exportService.exportItems();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", "items.xlsx");
+        return new ResponseEntity<>(data, headers, HttpStatus.OK);
+    }
+
+    @GetMapping("/export/reports")
+    public ResponseEntity<byte[]> exportReports() throws IOException {
+        byte[] data = exportService.exportReports();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", "reports.xlsx");
+        return new ResponseEntity<>(data, headers, HttpStatus.OK);
     }
 }

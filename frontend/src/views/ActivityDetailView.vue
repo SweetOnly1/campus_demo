@@ -48,7 +48,11 @@
         <v-card rounded="lg" elevation="1">
           <v-card-title class="d-flex align-center justify-space-between">
             <span>活动捐赠情况</span>
-            <v-btn size="small" variant="tonal" color="primary" :loading="loadingDonations" @click="loadDonations">刷新</v-btn>
+            <div class="d-flex ga-2">
+              <v-btn size="small" variant="tonal" color="success" :disabled="!hasPendingDonations" :loading="bulkAccepting" @click="bulkAccept">一键接受</v-btn>
+              <v-btn size="small" variant="tonal" color="primary" @click="exportDonations" prepend-icon="mdi-microsoft-excel">导出</v-btn>
+              <v-btn size="small" variant="tonal" color="primary" :loading="loadingDonations" @click="loadDonations">刷新</v-btn>
+            </div>
           </v-card-title>
           <v-card-text>
             <v-table density="comfortable">
@@ -177,6 +181,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useStore } from "vuex";
+import client from "../api/client";
 
 const store = useStore();
 const route = useRoute();
@@ -185,6 +190,7 @@ const formRef = ref(null);
 const submitting = ref(false);
 const loadingDonations = ref(false);
 const loadingMyDonations = ref(false);
+const bulkAccepting = ref(false);
 
 const donationForm = reactive({
   donationItemName: "",
@@ -200,6 +206,9 @@ const user = computed(() => store.state.user);
 const isStudent = computed(() => user.value?.role === "STUDENT");
 const isActivityTeacher = computed(
   () => user.value?.role === "TEACHER" && user.value?.userId === activity.value?.teacherId
+);
+const hasPendingDonations = computed(
+  () => donations.value.some((d) => d.donationStatus === "SUBMITTED")
 );
 const activityDateRange = computed(() => {
   if (!activity.value?.startDate) return "-";
@@ -224,6 +233,37 @@ async function loadDonations() {
     await store.dispatch("fetchActivityDonations", activityId.value);
   } finally {
     loadingDonations.value = false;
+  }
+}
+
+async function bulkAccept() {
+  if (!window.confirm("确认一键接受所有待处理的捐赠申请吗？")) return;
+  bulkAccepting.value = true;
+  try {
+    await store.dispatch("bulkAcceptActivityDonations", activityId.value);
+    await loadDonations();
+  } finally {
+    bulkAccepting.value = false;
+  }
+}
+
+async function exportDonations() {
+  try {
+    const { data } = await client.get(`/activities/${activityId.value}/donations/export`, {
+      headers: { Authorization: `Bearer ${user.value?.accessToken || ""}` },
+      responseType: "blob"
+    });
+    const url = window.URL.createObjectURL(new Blob([data]));
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `activity-${activityId.value}-donations.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    store.commit("setMessage", { text: "导出成功", type: "success" });
+  } catch (error) {
+    store.commit("setMessage", { text: error?.response?.data?.message || "导出失败", type: "error" });
   }
 }
 
