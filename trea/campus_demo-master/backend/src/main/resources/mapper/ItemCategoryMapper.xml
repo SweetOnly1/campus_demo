@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ItemCategoryMapper">
+
+    <resultMap id="itemCategoryResultMap" type="ItemCategory">
+        <id property="categoryId" column="category_id"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="itemCategoryResultMap">
+        SELECT * FROM item_categories WHERE category_id = #{categoryId}
+    </select>
+
+    <select id="findAll" resultMap="itemCategoryResultMap">
+        SELECT * FROM item_categories
+    </select>
+
+    <select id="existsByCategoryName" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM item_categories WHERE category_name = #{categoryName}
+    </select>
+
+    <select id="findByCategoryName" resultMap="itemCategoryResultMap">
+        SELECT * FROM item_categories WHERE category_name = #{categoryName}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="categoryId" keyColumn="category_id">
+        INSERT INTO item_categories (category_name) VALUES (#{categoryName})
+    </insert>
+
+    <update id="update">
+        UPDATE item_categories SET category_name = #{categoryName} WHERE category_id = #{categoryId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM item_categories WHERE category_id = #{categoryId}
+    </delete>
+
+</mapper>

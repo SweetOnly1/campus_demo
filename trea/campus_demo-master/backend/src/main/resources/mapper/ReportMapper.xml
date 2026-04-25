@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ReportMapper">
+
+    <resultMap id="reportResultMap" type="Report">
+        <id property="reportId" column="report_id"/>
+        <result property="reporterUserId" column="reporter_user_id"/>
+        <result property="reportedUserId" column="reported_user_id"/>
+        <result property="reportedItemId" column="reported_item_id"/>
+        <result property="reportReason" column="report_reason"/>
+        <result property="reportStatus" column="report_status"/>
+        <result property="resolutionNote" column="resolution_note"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="resolvedAt" column="resolved_at"/>
+        <association property="reporter" javaType="User">
+            <id property="userId" column="reporter_user_id"/>
+            <result property="fullName" column="reporter_full_name"/>
+        </association>
+        <association property="reportedUser" javaType="User">
+            <id property="userId" column="reported_user_id_col"/>
+            <result property="fullName" column="reported_user_full_name"/>
+        </association>
+        <association property="reportedItem" javaType="Item">
+            <id property="itemId" column="reported_item_id_col"/>
+            <result property="itemName" column="reported_item_name"/>
+            <result property="donorId" column="reported_item_donor_id"/>
+            <association property="donor" javaType="User">
+                <id property="userId" column="reported_item_donor_id"/>
+            </association>
+        </association>
+    </resultMap>
+
+    <select id="findById" resultMap="reportResultMap">
+        SELECT r.*,
+               rep.full_name AS reporter_full_name,
+               ru.user_id AS reported_user_id_col, ru.full_name AS reported_user_full_name,
+               ri.item_id AS reported_item_id_col, ri.item_name AS reported_item_name, ri.donor_id AS reported_item_donor_id
+        FROM reports r
+        LEFT JOIN users rep ON r.reporter_user_id = rep.user_id
+        LEFT JOIN users ru ON r.reported_user_id = ru.user_id
+        LEFT JOIN items ri ON r.reported_item_id = ri.item_id
+        WHERE r.report_id = #{reportId}
+    </select>
+
+    <sql id="adminSearchWhere">
+        WHERE (#{status} IS NULL OR r.report_status = #{status})
+          AND (#{keyword} IS NULL OR
+                LOWER(r.report_reason) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(COALESCE(rep.full_name, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(COALESCE(ru.full_name, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(COALESCE(ri.item_name, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          AND (#{createdAfter} IS NULL OR r.created_at >= #{createdAfter})
+          AND (#{createdBefore} IS NULL OR r.created_at &lt;= #{createdBefore})
+    </sql>
+
+    <select id="searchForAdmin" resultMap="reportResultMap">
+        SELECT r.*,
+               rep.full_name AS reporter_full_name,
+               ru.user_id AS reported_user_id_col, ru.full_name AS reported_user_full_name,
+               ri.item_id AS reported_item_id_col, ri.item_name AS reported_item_name, ri.donor_id AS reported_item_donor_id
+        FROM reports r
+        LEFT JOIN users rep ON r.reporter_user_id = rep.user_id
+        LEFT JOIN users ru ON r.reported_user_id = ru.user_id
+        LEFT JOIN items ri ON r.reported_item_id = ri.item_id
+        <include refid="adminSearchWhere"/>
+        ORDER BY r.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForAdminCount" resultType="long">
+        SELECT COUNT(*) FROM reports r
+        LEFT JOIN users rep ON r.reporter_user_id = rep.user_id
+        LEFT JOIN users ru ON r.reported_user_id = ru.user_id
+        LEFT JOIN items ri ON r.reported_item_id = ri.item_id
+        <include refid="adminSearchWhere"/>
+    </select>
+
+    <select id="existsByReporterUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM reports WHERE reporter_user_id = #{reporterUserId}
+    </select>
+
+    <select id="existsByReportedUserUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM reports WHERE reported_user_id = #{reportedUserId}
+    </select>
+
+    <select id="existsByReportedItemItemId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM reports WHERE reported_item_id = #{itemId}
+    </select>
+
+    <delete id="deleteByReportedItemItemId">
+        DELETE FROM reports WHERE reported_item_id = #{itemId}
+    </delete>
+
+    <delete id="deleteByReporterUserIdOrReportedUserUserId">
+        DELETE FROM reports WHERE reporter_user_id = #{reporterUserId} OR reported_user_id = #{reportedUserId}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
+        INSERT INTO reports (reporter_user_id, reported_user_id, reported_item_id, report_reason, report_status, resolution_note, resolved_at)
+        VALUES (#{reporterUserId}, #{reportedUserId}, #{reportedItemId}, #{reportReason}, #{reportStatus}, #{resolutionNote}, #{resolvedAt})
+    </insert>
+
+    <update id="update">
+        UPDATE reports SET
+            report_status = #{reportStatus},
+            resolution_note = #{resolutionNote},
+            resolved_at = #{resolvedAt}
+        WHERE report_id = #{reportId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM reports WHERE report_id = #{reportId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ActivityMapper">
+
+    <resultMap id="activityResultMap" type="Activity">
+        <id property="activityId" column="activity_id"/>
+        <result property="title" column="title"/>
+        <result property="activityDescription" column="activity_description"/>
+        <result property="startDate" column="start_date"/>
+        <result property="endDate" column="end_date"/>
+        <result property="teacherId" column="teacher_id"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <association property="teacher" javaType="User">
+            <id property="userId" column="teacher_user_id"/>
+            <result property="fullName" column="teacher_full_name"/>
+            <result property="userRole" column="teacher_user_role"/>
+        </association>
+        <collection property="items" ofType="Item">
+            <id property="itemId" column="ai_item_id"/>
+            <result property="itemName" column="ai_item_name"/>
+        </collection>
+    </resultMap>
+
+    <resultMap id="activitySimpleResultMap" type="Activity">
+        <id property="activityId" column="activity_id"/>
+        <result property="title" column="title"/>
+        <result property="activityDescription" column="activity_description"/>
+        <result property="startDate" column="start_date"/>
+        <result property="endDate" column="end_date"/>
+        <result property="teacherId" column="teacher_id"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <association property="teacher" javaType="User">
+            <id property="userId" column="teacher_user_id"/>
+            <result property="fullName" column="teacher_full_name"/>
+            <result property="userRole" column="teacher_user_role"/>
+        </association>
+    </resultMap>
+
+    <select id="findById" resultMap="activityResultMap">
+        SELECT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role,
+               i.item_id AS ai_item_id, i.item_name AS ai_item_name
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        LEFT JOIN activity_items ai2 ON a.activity_id = ai2.activity_id
+        LEFT JOIN items i ON ai2.item_id = i.item_id
+        WHERE a.activity_id = #{activityId}
+    </select>
+
+    <sql id="adminSearchWhere">
+        WHERE (#{teacherId} IS NULL OR a.teacher_id = #{teacherId})
+          AND (#{keyword} IS NULL OR
+                LOWER(a.title) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+                LOWER(a.activity_description) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          AND (#{startDate} IS NULL OR a.start_date >= #{startDate})
+          AND (#{endDate} IS NULL OR a.end_date &lt;= #{endDate})
+    </sql>
+
+    <select id="searchForAdmin" resultMap="activitySimpleResultMap">
+        SELECT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        <include refid="adminSearchWhere"/>
+        ORDER BY a.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForAdminCount" resultType="long">
+        SELECT COUNT(*) FROM activities a
+        <include refid="adminSearchWhere"/>
+    </select>
+
+    <sql id="homepageSearchWhere">
+        WHERE (#{keyword} IS NULL OR
+              LOWER(a.title) LIKE LOWER(CONCAT('%', #{keyword}, '%')) OR
+              LOWER(a.activity_description) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+    </sql>
+
+    <select id="searchForHomepage" resultMap="activitySimpleResultMap">
+        SELECT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        <include refid="homepageSearchWhere"/>
+        ORDER BY a.start_date ASC, a.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForHomepageCount" resultType="long">
+        SELECT COUNT(*) FROM activities a
+        <include refid="homepageSearchWhere"/>
+    </select>
+
+    <select id="findTopForHomepage" resultMap="activitySimpleResultMap">
+        SELECT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        WHERE a.end_date >= #{today}
+        ORDER BY a.start_date ASC, a.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findByTeacherUserIdOrderByCreatedAtDesc" resultMap="activitySimpleResultMap">
+        SELECT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        WHERE a.teacher_id = #{teacherId} ORDER BY a.created_at DESC
+    </select>
+
+    <select id="findByItemsItemId" resultMap="activitySimpleResultMap">
+        SELECT DISTINCT a.*, u.user_id AS teacher_user_id, u.full_name AS teacher_full_name, u.user_role AS teacher_user_role
+        FROM activities a
+        LEFT JOIN users u ON a.teacher_id = u.user_id
+        INNER JOIN activity_items ai2 ON a.activity_id = ai2.activity_id
+        WHERE ai2.item_id = #{itemId}
+    </select>
+
+    <select id="existsByItemsItemId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM activity_items WHERE item_id = #{itemId}
+    </select>
+
+    <select id="existsByTeacherUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM activities WHERE teacher_id = #{teacherUserId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="activityId" keyColumn="activity_id">
+        INSERT INTO activities (title, activity_description, start_date, end_date, teacher_id)
+        VALUES (#{title}, #{activityDescription}, #{startDate}, #{endDate}, #{teacherId})
+    </insert>
+
+    <update id="update">
+        UPDATE activities SET
+            title = #{title},
+            activity_description = #{activityDescription},
+            start_date = #{startDate},
+            end_date = #{endDate},
+            teacher_id = #{teacherId}
+        WHERE activity_id = #{activityId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM activities WHERE activity_id = #{activityId}
+    </delete>
+
+    <insert id="insertActivityItem">
+        INSERT INTO activity_items (activity_id, item_id) VALUES (#{activityId}, #{itemId})
+    </insert>
+
+    <delete id="deleteActivityItemByActivityId">
+        DELETE FROM activity_items WHERE activity_id = #{activityId}
+    </delete>
+
+    <delete id="deleteActivityItemByItemId">
+        DELETE FROM activity_items WHERE item_id = #{itemId}
+    </delete>
+
+    <select id="findItemIdsByActivityId" resultType="long">
+        SELECT item_id FROM activity_items WHERE activity_id = #{activityId}
+    </select>
+
+</mapper>

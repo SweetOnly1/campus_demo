@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.UserMapper">
+
+    <resultMap id="userResultMap" type="User">
+        <id property="userId" column="user_id"/>
+        <result property="loginAccount" column="login_account"/>
+        <result property="phoneNumber" column="phone_number"/>
+        <result property="studentNo" column="student_no"/>
+        <result property="fullName" column="full_name"/>
+        <result property="userRole" column="user_role"/>
+        <result property="enabled" column="is_enabled"/>
+        <result property="verificationStatus" column="verification_status"/>
+        <result property="verificationInfo" column="verification_info"/>
+        <result property="verificationRejectReason" column="verification_reject_reason"/>
+        <result property="verificationSubmittedAt" column="verification_submitted_at"/>
+        <result property="verificationReviewedAt" column="verification_reviewed_at"/>
+        <result property="reputationScore" column="reputation_score"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="registeredAt" column="registered_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="userResultMap">
+        SELECT * FROM users WHERE user_id = #{userId}
+    </select>
+
+    <select id="findByLoginAccount" resultMap="userResultMap">
+        SELECT * FROM users WHERE login_account = #{loginAccount}
+    </select>
+
+    <select id="findByStudentNo" resultMap="userResultMap">
+        SELECT * FROM users WHERE student_no = #{studentNo}
+    </select>
+
+    <select id="findByPhoneNumber" resultMap="userResultMap">
+        SELECT * FROM users WHERE phone_number = #{phoneNumber}
+    </select>
+
+    <select id="findByStudentNoOrPhoneNumber" resultMap="userResultMap">
+        SELECT * FROM users WHERE student_no = #{account} OR phone_number = #{account} OR login_account = #{account}
+    </select>
+
+    <select id="searchForAdmin" resultMap="userResultMap">
+        SELECT * FROM users
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (LOWER(full_name) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(login_account, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(phone_number, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(student_no, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+            </if>
+            <if test="role != null">
+                AND user_role = #{role}
+            </if>
+            <if test="enabled != null">
+                AND is_enabled = #{enabled}
+            </if>
+        </where>
+        ORDER BY registered_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="searchForAdminCount" resultType="long">
+        SELECT COUNT(*) FROM users
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (LOWER(full_name) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(login_account, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(phone_number, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                    OR LOWER(COALESCE(student_no, '')) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+            </if>
+            <if test="role != null">
+                AND user_role = #{role}
+            </if>
+            <if test="enabled != null">
+                AND is_enabled = #{enabled}
+            </if>
+        </where>
+    </select>
+
+    <select id="existsByStudentNo" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM users WHERE student_no = #{studentNo}
+    </select>
+
+    <select id="existsByPhoneNumber" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM users WHERE phone_number = #{phoneNumber}
+    </select>
+
+    <select id="existsByLoginAccount" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM users WHERE login_account = #{loginAccount}
+    </select>
+
+    <select id="existsById" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM users WHERE user_id = #{userId}
+    </select>
+
+    <select id="findByUserRoleAndEnabledTrue" resultMap="userResultMap">
+        SELECT * FROM users WHERE user_role = #{userRole} AND is_enabled = true
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="userId" keyColumn="user_id">
+        INSERT INTO users (login_account, phone_number, student_no, full_name, user_role, is_enabled,
+            verification_status, verification_info, verification_reject_reason,
+            verification_submitted_at, verification_reviewed_at, reputation_score, password_hash)
+        VALUES (#{loginAccount}, #{phoneNumber}, #{studentNo}, #{fullName}, #{userRole}, #{enabled},
+            #{verificationStatus}, #{verificationInfo}, #{verificationRejectReason},
+            #{verificationSubmittedAt}, #{verificationReviewedAt}, #{reputationScore}, #{passwordHash})
+    </insert>
+
+    <update id="update">
+        UPDATE users SET
+            login_account = #{loginAccount},
+            phone_number = #{phoneNumber},
+            student_no = #{studentNo},
+            full_name = #{fullName},
+            user_role = #{userRole},
+            is_enabled = #{enabled},
+            verification_status = #{verificationStatus},
+            verification_info = #{verificationInfo},
+            verification_reject_reason = #{verificationRejectReason},
+            verification_submitted_at = #{verificationSubmittedAt},
+            verification_reviewed_at = #{verificationReviewedAt},
+            reputation_score = #{reputationScore},
+            password_hash = #{passwordHash}
+        WHERE user_id = #{userId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM users WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

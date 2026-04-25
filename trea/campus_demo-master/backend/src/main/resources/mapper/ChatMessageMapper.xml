@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.share.mapper.ChatMessageMapper">
+
+    <resultMap id="chatMessageResultMap" type="ChatMessage">
+        <id property="chatMessageId" column="chat_message_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="senderUserId" column="sender_user_id"/>
+        <result property="recipientUserId" column="recipient_user_id"/>
+        <result property="messageContent" column="message_content"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="item" javaType="Item">
+            <id property="itemId" column="item_item_id"/>
+            <result property="itemName" column="item_item_name"/>
+        </association>
+        <association property="sender" javaType="User">
+            <id property="userId" column="sender_user_id"/>
+            <result property="fullName" column="sender_full_name"/>
+        </association>
+        <association property="recipient" javaType="User">
+            <id property="userId" column="recipient_user_id"/>
+            <result property="fullName" column="recipient_full_name"/>
+        </association>
+    </resultMap>
+
+    <select id="findHistory" resultMap="chatMessageResultMap">
+        SELECT c.*, i.item_id AS item_item_id, i.item_name AS item_item_name,
+               s.full_name AS sender_full_name, r.full_name AS recipient_full_name
+        FROM chat_messages c
+        LEFT JOIN items i ON c.item_id = i.item_id
+        LEFT JOIN users s ON c.sender_user_id = s.user_id
+        LEFT JOIN users r ON c.recipient_user_id = r.user_id
+        WHERE ((c.sender_user_id = #{currentUserId} AND c.recipient_user_id = #{peerUserId})
+            OR (c.sender_user_id = #{peerUserId} AND c.recipient_user_id = #{currentUserId}))
+          AND (#{itemId} IS NULL OR c.item_id = #{itemId})
+        ORDER BY c.created_at ASC
+    </select>
+
+    <select id="findRecentForUser" resultMap="chatMessageResultMap">
+        SELECT c.*, i.item_id AS item_item_id, i.item_name AS item_item_name,
+               s.full_name AS sender_full_name, r.full_name AS recipient_full_name
+        FROM chat_messages c
+        LEFT JOIN items i ON c.item_id = i.item_id
+        LEFT JOIN users s ON c.sender_user_id = s.user_id
+        LEFT JOIN users r ON c.recipient_user_id = r.user_id
+        WHERE c.sender_user_id = #{currentUserId} OR c.recipient_user_id = #{currentUserId}
+        ORDER BY c.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="existsByItemItemId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM chat_messages WHERE item_id = #{itemId}
+    </select>
+
+    <delete id="deleteByItemItemId">
+        DELETE FROM chat_messages WHERE item_id = #{itemId}
+    </delete>
+
+    <select id="existsBySenderUserIdOrRecipientUserId" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM chat_messages
+        WHERE sender_user_id = #{senderUserId} OR recipient_user_id = #{recipientUserId}
+    </select>
+
+    <delete id="deleteBySenderUserIdOrRecipientUserId">
+        DELETE FROM chat_messages
+        WHERE sender_user_id = #{senderUserId} OR recipient_user_id = #{recipientUserId}
+    </delete>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="chatMessageId" keyColumn="chat_message_id">
+        INSERT INTO chat_messages (item_id, sender_user_id, recipient_user_id, message_content)
+        VALUES (#{itemId}, #{senderUserId}, #{recipientUserId}, #{messageContent})
+    </insert>
+
+</mapper>
